@@ -3,6 +3,7 @@ import { redirect } from "next/navigation"
 
 import { PageHeader } from "@/components/page-header"
 import { getCurrentUser } from "@/features/auth/current-user"
+import { MyNumber } from "@/features/messaging/components/my-number"
 import { NotificationPreferences } from "@/features/notifications/components/preferences"
 
 export const metadata: Metadata = {
@@ -25,6 +26,7 @@ export default async function Page() {
           </p>
         </div>
         <NotificationPreferences />
+        <MyNumber />
       </main>
     </div>
   )

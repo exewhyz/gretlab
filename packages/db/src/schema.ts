@@ -1846,6 +1846,36 @@ export const webauthnChallenges = pgTable("webauthn_challenges", {
  * backup codes, hashed. While the app is being set up, its new secret and codes wait in
  * the pending columns.
  */
+/**
+ * A person's mobile number for SMS and WhatsApp, which they add and verify themselves, and
+ * the channels they opted in to. The number is sealed; `phone_hash` (SHA-256 of the E.164
+ * number) finds it when someone replies STOP. A code being confirmed lives here too.
+ */
+export const messageNumbers = pgTable(
+  "message_numbers",
+  {
+    userId: uuid("user_id")
+      .primaryKey()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** The verified number, sealed (lib/sealed.ts, purpose "phone"). */
+    phone: text("phone"),
+    phoneHash: text("phone_hash"),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }),
+    smsOn: boolean("sms_on").notNull().default(false),
+    whatsappOn: boolean("whatsapp_on").notNull().default(false),
+    /** When they last turned a channel on: their consent. */
+    consentedAt: timestamp("consented_at", { withTimezone: true }),
+    /** A number waiting for its code, sealed. */
+    pendingPhone: text("pending_phone"),
+    codeHash: text("code_hash"),
+    codeExpires: timestamp("code_expires", { withTimezone: true }),
+    codeTries: integer("code_tries").notNull().default(0),
+    codeSentAt: timestamp("code_sent_at", { withTimezone: true }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("message_numbers_hash").on(table.phoneHash)]
+)
+
 export const twoFactor = pgTable("two_factor", {
   userId: uuid("user_id")
     .primaryKey()

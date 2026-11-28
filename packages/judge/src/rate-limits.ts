@@ -32,6 +32,8 @@ export const RATE_LIMITS = {
   checkout: { max: 20, seconds: 60 * 60 },
   /** Codes an organization tries with Apply at checkout, so codes can't be guessed in bulk. */
   coupon: { max: 60, seconds: 60 * 60 },
+  /** Verification codes texted to one person's numbers (each costs an SMS). */
+  phone_code: { max: 5, seconds: 60 * 60 },
 } as const satisfies Record<string, RateLimit>
 
 export type RateLimitAction = keyof typeof RATE_LIMITS

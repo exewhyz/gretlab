@@ -28,8 +28,16 @@ test("what isn't a phone number is refused", () => {
 })
 
 test("SMS segments: GSM-7 at 160 and 153, otherwise UCS-2 at 70 and 67", () => {
-  assert.deepEqual(smsSegments("a".repeat(160)), { encoding: "gsm", units: 160, segments: 1 })
-  assert.deepEqual(smsSegments("a".repeat(161)), { encoding: "gsm", units: 161, segments: 2 })
+  assert.deepEqual(smsSegments("a".repeat(160)), {
+    encoding: "gsm",
+    units: 160,
+    segments: 1,
+  })
+  assert.deepEqual(smsSegments("a".repeat(161)), {
+    encoding: "gsm",
+    units: 161,
+    segments: 2,
+  })
   assert.equal(smsSegments("a".repeat(306)).segments, 2)
   assert.equal(smsSegments("a".repeat(307)).segments, 3)
   // An extension character counts twice.
@@ -50,8 +58,14 @@ test("an SMS is its wording with the values filled in, cut to two segments", () 
     "First College: Asha was absent on 28 Nov."
   )
   // Values are filled after the wording is read: a value can't add a placeholder.
-  assert.equal(composeSms("Hi {{name}}", { name: "{{org}}", org: "X" }), "Hi {{org}}")
-  assert.equal(composeSms("Hi {{name}}, {{missing}}!", { name: "A" }), "Hi A, !")
+  assert.equal(
+    composeSms("Hi {{name}}", { name: "{{org}}", org: "X" }),
+    "Hi {{org}}"
+  )
+  assert.equal(
+    composeSms("Hi {{name}}, {{missing}}!", { name: "A" }),
+    "Hi A, !"
+  )
   const long = composeSms("{{body}}", { body: "word ".repeat(200) })
   assert.equal(smsSegments(long).segments, 2)
   assert.ok(long.endsWith("..."))
@@ -85,9 +99,26 @@ test("Twilio's signature, with the example from Twilio's security docs", () => {
     Caller: "+14158675310",
     CallSid: "CA1234567890ABCDE",
   }
-  assert.equal(twilioSignature("12345", url, params), "L/OH5YylLD5NRKLltdqwSvS0BnU=")
-  assert.equal(checkTwilioSignature("12345", url, params, "L/OH5YylLD5NRKLltdqwSvS0BnU="), true)
-  assert.equal(checkTwilioSignature("12345", url, { ...params, Digits: "9999" }, "L/OH5YylLD5NRKLltdqwSvS0BnU="), false)
-  assert.equal(checkTwilioSignature("wrong", url, params, "L/OH5YylLD5NRKLltdqwSvS0BnU="), false)
+  assert.equal(
+    twilioSignature("12345", url, params),
+    "L/OH5YylLD5NRKLltdqwSvS0BnU="
+  )
+  assert.equal(
+    checkTwilioSignature("12345", url, params, "L/OH5YylLD5NRKLltdqwSvS0BnU="),
+    true
+  )
+  assert.equal(
+    checkTwilioSignature(
+      "12345",
+      url,
+      { ...params, Digits: "9999" },
+      "L/OH5YylLD5NRKLltdqwSvS0BnU="
+    ),
+    false
+  )
+  assert.equal(
+    checkTwilioSignature("wrong", url, params, "L/OH5YylLD5NRKLltdqwSvS0BnU="),
+    false
+  )
   assert.equal(checkTwilioSignature("12345", url, params, ""), false)
 })

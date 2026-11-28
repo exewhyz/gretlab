@@ -31,6 +31,7 @@ const MESSAGES: Record<RateLimitAction, string> = {
   checkout:
     "Too many payments started for this organization. Try again in an hour.",
   coupon: "Too many codes tried for this organization. Try again in an hour.",
+  phone_code: "Too many codes sent to your phone. Try again in an hour.",
 }
 
 /** Counts one attempt; false when it's past the limit. */

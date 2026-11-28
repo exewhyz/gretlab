@@ -27,6 +27,7 @@
         "R2_*",
         "STORAGE_ENDPOINT",
         "RAZORPAY_*",
+        "TWILIO_*",
         "JUDGES_*",
         "SSO_*",
         "WEBHOOKS_ALLOW_LOCAL",

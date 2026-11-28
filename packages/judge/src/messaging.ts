@@ -32,23 +32,43 @@ const GSM_EXTENSION = "^{}\\[~]|€\f"
 /** How an SMS is sent and billed: GSM-7 at 160 a part (153 when split), else UCS-2 at 70 (67). */
 export function smsSegments(text: string) {
   const chars = [...text]
-  const gsm = chars.every((c) => GSM_BASIC.includes(c) || GSM_EXTENSION.includes(c))
+  const gsm = chars.every(
+    (c) => GSM_BASIC.includes(c) || GSM_EXTENSION.includes(c)
+  )
   if (gsm) {
-    const units = chars.reduce((n, c) => n + (GSM_EXTENSION.includes(c) ? 2 : 1), 0)
-    return { encoding: "gsm" as const, units, segments: units === 0 ? 0 : units <= 160 ? 1 : Math.ceil(units / 153) }
+    const units = chars.reduce(
+      (n, c) => n + (GSM_EXTENSION.includes(c) ? 2 : 1),
+      0
+    )
+    return {
+      encoding: "gsm" as const,
+      units,
+      segments: units === 0 ? 0 : units <= 160 ? 1 : Math.ceil(units / 153),
+    }
   }
   // UCS-2 counts UTF-16 code units (an emoji is two).
   const units = text.length
-  return { encoding: "ucs2" as const, units, segments: units <= 70 ? 1 : Math.ceil(units / 67) }
+  return {
+    encoding: "ucs2" as const,
+    units,
+    segments: units <= 70 ? 1 : Math.ceil(units / 67),
+  }
 }
 
 /**
  * An SMS from its wording: {{placeholders}} filled in one pass (so a value is never read as
  * wording), spaces tidied, then cut with "..." to at most `maxSegments` parts.
  */
-export function composeSms(template: string, values: Record<string, string>, maxSegments = 2) {
+export function composeSms(
+  template: string,
+  values: Record<string, string>,
+  maxSegments = 2
+) {
   const filled = template
-    .replace(/\{\{\s*([a-zA-Z]+)\s*\}\}/g, (_, key: string) => values[key] ?? "")
+    .replace(
+      /\{\{\s*([a-zA-Z]+)\s*\}\}/g,
+      (_, key: string) => values[key] ?? ""
+    )
     .replace(/[ \t]+/g, " ")
     .trim()
   if (smsSegments(filled).segments <= maxSegments) return filled
@@ -79,7 +99,11 @@ export function messageFailure(f: {
 }
 
 /** Messages an organization may still send this month from GretLab's account. */
-export function allowanceLeft(a: { students: number; perStudent: number; used: number }) {
+export function allowanceLeft(a: {
+  students: number
+  perStudent: number
+  used: number
+}) {
   return Math.max(0, a.students * a.perStudent - a.used)
 }
 
