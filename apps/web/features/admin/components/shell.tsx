@@ -10,6 +10,7 @@ import {
   BuildingsIcon,
   CalendarStarIcon,
   ChalkboardIcon,
+  ChatsCircleIcon,
   ClipboardTextIcon,
   CodeIcon,
   EnvelopeSimpleIcon,
@@ -189,6 +190,12 @@ const GROUPS: { title: string; items: NavItem[] }[] = [
         icon: ReceiptIcon,
         label: "Plans",
         needs: ["platform.billing.manage"],
+      },
+      {
+        href: "/admin/messaging",
+        icon: ChatsCircleIcon,
+        label: "Messaging",
+        needs: ["platform.messaging.manage"],
       },
       {
         href: "/admin/referrals",

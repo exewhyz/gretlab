@@ -4,6 +4,15 @@
  * unit-tested; the signature check, which needs node:crypto, is in ./twilio.ts.
  */
 
+import { z } from "zod"
+
+import {
+  NOTIFICATION_EVENT_KEYS,
+  NOTIFICATION_EVENTS,
+  type EventDefinition,
+  type NotificationEvent,
+} from "./notifications.ts"
+
 /**
  * A phone number as E.164 ("+919876543210"), or null. Spaces, dashes, dots and brackets are
  * ignored; "00" means "+"; an Indian mobile may be written as 10 digits (6–9 first), with a
@@ -110,3 +119,71 @@ export function allowanceLeft(a: {
 /** Channels a message goes by. */
 export const MESSAGE_CHANNELS = ["sms", "whatsapp"] as const
 export type MessageChannel = (typeof MESSAGE_CHANNELS)[number]
+
+/* ---------- message wording ---------- */
+
+/** The events that may go by SMS and WhatsApp. */
+export const MESSAGING_EVENTS = NOTIFICATION_EVENT_KEYS.filter(
+  (e) => (NOTIFICATION_EVENTS[e] as EventDefinition).messaging
+) as NotificationEvent[]
+
+/** What a message's wording may use; filled from the notification and the organization. */
+export const MESSAGE_PLACEHOLDERS = ["org", "title", "body", "link"] as const
+
+const sms = z
+  .string()
+  .trim()
+  .max(1000)
+  .refine(
+    (t) =>
+      [...t.matchAll(/\{\{\s*([a-zA-Z]+)\s*\}\}/g)].every((m) =>
+        (MESSAGE_PLACEHOLDERS as readonly string[]).includes(m[1]!)
+      ),
+    `Use only ${MESSAGE_PLACEHOLDERS.map((p) => `{{${p}}}`).join(", ")}.`
+  )
+/** A Twilio Content SID for an approved WhatsApp template (HX and 32 hex), or none. */
+const contentSid = z
+  .string()
+  .trim()
+  .regex(
+    /^(HX[0-9a-fA-F]{32})?$/,
+    "A Content SID starts HX and has 32 more letters and digits."
+  )
+
+export const messageTemplateSchema = z.object({
+  sms,
+  contentSid: contentSid.default(""),
+})
+export type MessageTemplate = z.infer<typeof messageTemplateSchema>
+
+/** Per event (only those that allow messaging) the wording; anything else is refused. */
+export const messageTemplatesSchema = z
+  .record(z.string(), messageTemplateSchema)
+  .refine(
+    (t) =>
+      Object.keys(t).every((k) => (MESSAGING_EVENTS as string[]).includes(k)),
+    "Only events that can go by text message."
+  )
+
+/** Plain wording to start from. Each sender registers its own for DLT and edits it to match. */
+export const DEFAULT_MESSAGE_TEMPLATES: Record<string, MessageTemplate> =
+  Object.fromEntries(
+    MESSAGING_EVENTS.map((e) => [
+      e,
+      { sms: "{{org}}: {{title}} {{link}}", contentSid: "" },
+    ])
+  )
+
+/** The wording for an event: the sender's own, else the default. */
+export function templateFor(
+  templates: Record<string, MessageTemplate> | null | undefined,
+  event: string
+): MessageTemplate {
+  return (
+    templates?.[event] ??
+    DEFAULT_MESSAGE_TEMPLATES[event] ?? {
+      sms: "{{org}}: {{title}} {{link}}",
+      contentSid: "",
+    }
+  )
+}

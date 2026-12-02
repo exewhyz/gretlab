@@ -3,7 +3,10 @@
  * account, wrong and expired codes, too many tries, once a minute and five an hour, numbers
  * Twilio refuses), opting in to SMS and WhatsApp (consent recorded), the number sealed at
  * rest, removing it, the activity log, and the Text messages section on a laptop and a phone.
- * A fake Twilio on :3194 knows GretLab's account (ACe2e) and records every message.
+ * Accounts: GretLab's (Dashboard › Messaging: switched on, an allowance, wording) and an
+ * organization's choice (off, GretLab's, or its own Twilio with sealed keys), and test sends.
+ * A fake Twilio on :3194 knows GretLab's account (ACe2e) and the college's own, and records
+ * every message.
  *   node e2e/messaging.mjs http://localhost:3100 /tmp/gretlab-e2e/
  */
 import { execFileSync } from "node:child_process"
@@ -28,7 +31,8 @@ const check = (name, ok, detail = "") => {
 const psql = (q) => execFileSync("docker", ["compose", "-f", ROOT + "docker-compose.yml", "exec", "-T", "postgres", "psql", "-U", "gretlab", "-d", DB, "-Atqc", q]).toString().trim()
 
 // ---------- a fake Twilio
-const ACCOUNTS = { ACe2e: "e2e-twilio-token" }
+const OWN_SID = `AC${"c".repeat(32)}`, OWN_TOKEN = "college-own-token-123"
+const ACCOUNTS = { ACe2e: "e2e-twilio-token", [OWN_SID]: OWN_TOKEN }
 const sent = []
 /** Numbers Twilio refuses, with the error code it gives. */
 const refuse = { "+919999999999": { status: 400, code: 21211, message: "Invalid 'To' Phone Number" } }
@@ -58,9 +62,13 @@ await new Promise((r) => fake.listen(3194, "127.0.0.1", r))
 const lastTo = (to) => [...sent].reverse().find((s) => s.To === to)
 const codeIn = (to) => lastTo(to)?.Body?.match(/\b(\d{6})\b/)?.[1]
 
-const cleanup = () => psql(`delete from users where email like 'msg-%'`)
+const cleanup = () => {
+  psql(`delete from organizations where slug = 'msg-college'`)
+  psql(`delete from users where email like 'msg-%'`)
+  psql(`delete from settings where key like 'messaging.%'`)
+}
 cleanup()
-const people = ["msg-a", "msg-b", "msg-c", "msg-d"]
+const people = ["msg-a", "msg-b", "msg-c", "msg-d", "msg-o", "msg-t"]
 for (const h of people) psql(`insert into users(email,name,role,handle) values ('${h}@example.com','${h} Name','student','${h}')`)
 const uid = (h) => psql(`select id from users where email='${h}@example.com'`)
 const session = (email) => encode({ token: { email }, secret: SECRET })
@@ -120,6 +128,51 @@ try {
   // ---------- removing
   check("removing the number", (await a("/me/messaging", { method: "DELETE" })).status === 200 && (await a("/me/messaging")).json?.phone === null)
 
+  // ---------- accounts and settings
+  psql(`insert into users(email,name,role) values ('admin@example.com','Admin','admin') on conflict (email) do nothing`)
+  const admin = await client("admin@example.com")
+  const [owner, staff] = await Promise.all(["msg-o", "msg-t"].map((h) => client(`${h}@example.com`)))
+  await admin("/admin/organizations", { body: { name: "Msg College", slug: "msg-college", type: "college", ownerEmail: "msg-o@example.com" } })
+  const O = "/orgs/msg-college", orgId = psql(`select id from organizations where slug='msg-college'`)
+  psql(`insert into org_members(org_id,user_id,status,joined_via) values ('${orgId}','${uid("msg-t")}','active','created')`)
+  const grp = (await owner(`${O}/groups`, { body: { name: "CSE" } })).json
+  for (const h of ["msg-a", "msg-b", "msg-c"]) psql(`insert into org_members(org_id,user_id,status,joined_via) values ('${orgId}','${uid(h)}','active','created')`)
+  await owner(`${O}/groups/${grp.id}/members`, { body: { userIds: ["msg-a", "msg-b", "msg-c"].map(uid) } })
+  const am = (await admin("/admin/messaging")).json
+  check("Dashboard › Messaging shows GretLab's account, off at first", am?.account?.smsFrom === "+15005550006" && am.enabled === false && am.events.length === 7, JSON.stringify(am).slice(0, 200))
+  check("someone without the permission can't open it", (await owner("/admin/messaging")).status === 403)
+  let om = (await owner(`${O}/messaging`)).json
+  check("an organization starts with text messages off", om?.mode === "off" && om.platform.available === false)
+  check("…and can't choose GretLab's account while it's off", (await owner(`${O}/messaging`, { method: "PUT", body: { mode: "platform" } })).json?.error?.code === "platform_off")
+  check("a member without settings can't see them", (await staff(`${O}/messaging`)).status === 403)
+  check("wording for an event that can't go by text is refused", (await admin("/admin/messaging", { method: "PUT", body: { enabled: true, perStudent: 3, templates: { "staff.weekly_digest": { sms: "hi" } } } })).status === 400)
+  const WA = `HX${"a".repeat(32)}`
+  const turnedOn = await admin("/admin/messaging", { method: "PUT", body: { enabled: true, perStudent: 3, templates: { ...am.templates, "parent.absence": { sms: "{{org}}: {{title}}. {{body}}", contentSid: WA } } } })
+  check("the platform switches its account on with an allowance and its wording", turnedOn.json?.enabled === true && turnedOn.json.perStudent === 3 && turnedOn.json.templates["parent.absence"].contentSid === WA, JSON.stringify(turnedOn.json?.error ?? "").slice(0, 200))
+  check("…on the platform's activity log", Number(psql(`select count(*) from audit_log where org_id is null and action='platform.messaging'`)) >= 1)
+  const chose = await owner(`${O}/messaging`, { method: "PUT", body: { mode: "platform" } })
+  check("the college chooses GretLab's account: three students, nine messages a month", chose.json?.mode === "platform" && chose.json.usage.students === 3 && chose.json.usage.allowance === 9, JSON.stringify(chose.json?.usage ?? chose.json))
+  check("a test needs the person's own confirmed number", (await owner(`${O}/messaging/test`, { body: { channel: "sms" } })).json?.error?.code === "no_number")
+  await owner("/me/messaging/number", { body: { phone: "9876500030" } })
+  await owner("/me/messaging/verify", { body: { code: codeIn("+919876500030") } })
+  const t1 = await owner(`${O}/messaging/test`, { body: { channel: "sms" } })
+  check("a test SMS goes from GretLab's account to the person's number", t1.json?.sent === true && lastTo("+919876500030").account === "ACe2e" && lastTo("+919876500030").Body.startsWith("Msg College:"), JSON.stringify(t1.json))
+  const t2 = await owner(`${O}/messaging/test`, { body: { channel: "whatsapp" } })
+  const waSent = lastTo("whatsapp:+919876500030")
+  check("a test WhatsApp uses an approved template", t2.json?.sent === true && waSent?.ContentSid === WA && waSent.From === "whatsapp:+14155238886" && JSON.parse(waSent.ContentVariables)["1"] === "Msg College", JSON.stringify(waSent))
+  // Its own account.
+  check("a wrong Account SID is refused", (await owner(`${O}/messaging`, { method: "PUT", body: { mode: "own", own: { sid: "AC123", authToken: "x", smsFrom: "+15005550007" } } })).status === 400)
+  check("…and an own account needs its token", (await owner(`${O}/messaging`, { method: "PUT", body: { mode: "own", own: { sid: OWN_SID, authToken: "", smsFrom: "+15005550007" } } })).json?.error?.code === "no_token")
+  const mine = await owner(`${O}/messaging`, { method: "PUT", body: { mode: "own", own: { sid: OWN_SID, authToken: OWN_TOKEN, smsFrom: "+15005550007", whatsappFrom: "" }, templates: { "fees.update": { sms: "{{org}} fees: {{title}}", contentSid: "" } } } })
+  check("the college uses its own Twilio account", mine.json?.mode === "own" && mine.json.own.sid === OWN_SID && mine.json.own.hasToken === true && mine.json.templates["fees.update"].sms === "{{org}} fees: {{title}}", JSON.stringify(mine.json).slice(0, 200))
+  check("…its token is sealed and never sent back", !psql(`select messaging::text from organizations where id='${orgId}'`).includes(OWN_TOKEN) && !JSON.stringify(mine.json).includes(OWN_TOKEN))
+  check("…and gives the addresses to set in Twilio", mine.json?.webhooks?.status?.endsWith("/api/twilio/status/msg-college"))
+  await owner(`${O}/messaging`, { method: "PUT", body: { mode: "own", own: { sid: OWN_SID, authToken: "", smsFrom: "+15005550007", whatsappFrom: "" } } })
+  const t3 = await owner(`${O}/messaging/test`, { body: { channel: "sms" } })
+  check("left empty, the token is kept, and a test goes from the college's own account", t3.json?.sent === true && lastTo("+919876500030").account === OWN_SID && lastTo("+919876500030").From === "+15005550007", JSON.stringify(t3.json))
+  check("…a WhatsApp test without a WhatsApp sender is refused plainly", (await owner(`${O}/messaging/test`, { body: { channel: "whatsapp" } })).status >= 400)
+  check("the choices are on the college's activity log, the token only as changed", Number(psql(`select count(*) from audit_log where org_id='${orgId}' and action='org.messaging'`)) >= 4 && !psql(`select string_agg(detail::text, ' ') from audit_log where org_id='${orgId}' and action='org.messaging'`).includes(OWN_TOKEN))
+
   // ---------- the page
   const browser = await chromium.launch()
   const errors = []
@@ -150,6 +203,24 @@ try {
     await phone.getByTestId("my-number").waitFor({ timeout: 30000 })
     check("the section on a phone, without sideways scrolling", await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1))
     await phone.screenshot({ path: SHOTS + "messaging-number-phone.png", fullPage: true })
+    const sp = await open("msg-o@example.com", 1440)
+    await sp.goto(`${BASE}${O}/manage/settings`)
+    await sp.getByTestId("org-messaging").waitFor({ timeout: 30000 })
+    check("Settings has the Text messages card, on the college's own account", await sp.getByRole("radio", { name: "Our own Twilio account" }).isChecked())
+    await sp.getByRole("radio", { name: "GretLab's account" }).click()
+    await sp.getByRole("button", { name: "Save" }).last().click()
+    await sp.getByText("Text message settings saved.").first().waitFor({ timeout: 15000 })
+    check("…and switches to GretLab's account from the page", psql(`select messaging->>'mode' from organizations where id='${orgId}'`) === "platform")
+    await sp.getByTestId("org-messaging").screenshot({ path: SHOTS + "messaging-org.png" })
+    const ap = await open("admin@example.com", 1440)
+    await ap.goto(`${BASE}/admin/messaging`)
+    await ap.getByTestId("platform-account").waitFor({ timeout: 30000 })
+    check("Messaging is in the dashboard's sidebar", await ap.getByRole("link", { name: "Messaging", exact: true }).first().waitFor({ timeout: 15000 }).then(() => true, () => false))
+    await ap.screenshot({ path: SHOTS + "messaging-admin.png", fullPage: true })
+    const app = await open("admin@example.com", 390)
+    await app.goto(`${BASE}/admin/messaging`)
+    await app.getByTestId("platform-account").waitFor({ timeout: 30000 })
+    check("Dashboard › Messaging on a phone, without sideways scrolling", await app.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1))
     check("no page errors", errors.length === 0, errors.join(" | "))
   } finally {
     await browser.close()

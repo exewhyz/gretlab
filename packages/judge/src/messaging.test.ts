@@ -3,6 +3,9 @@ import { test } from "node:test"
 
 import {
   allowanceLeft,
+  MESSAGING_EVENTS,
+  messageTemplatesSchema,
+  templateFor,
   composeSms,
   messageFailure,
   normalizePhone,
@@ -121,4 +124,48 @@ test("Twilio's signature, with the example from Twilio's security docs", () => {
     false
   )
   assert.equal(checkTwilioSignature("12345", url, params, ""), false)
+})
+
+test("message wording: only events that can go by text, only known placeholders, real Content SIDs", () => {
+  assert.ok(MESSAGING_EVENTS.includes("parent.absence"))
+  assert.equal(
+    messageTemplatesSchema.safeParse({
+      "parent.absence": { sms: "{{org}}: {{title}}" },
+    }).success,
+    true
+  )
+  assert.equal(
+    messageTemplatesSchema.safeParse({ "staff.weekly_digest": { sms: "hi" } })
+      .success,
+    false
+  )
+  assert.equal(
+    messageTemplatesSchema.safeParse({
+      "parent.absence": { sms: "{{password}}" },
+    }).success,
+    false
+  )
+  assert.equal(
+    messageTemplatesSchema.safeParse({
+      "parent.absence": { sms: "x", contentSid: "HX123" },
+    }).success,
+    false
+  )
+  assert.equal(
+    messageTemplatesSchema.safeParse({
+      "parent.absence": { sms: "x", contentSid: `HX${"a".repeat(32)}` },
+    }).success,
+    true
+  )
+  assert.equal(
+    templateFor({}, "fees.update").sms,
+    "{{org}}: {{title}} {{link}}"
+  )
+  assert.equal(
+    templateFor(
+      { "fees.update": { sms: "Fees: {{title}}", contentSid: "" } },
+      "fees.update"
+    ).sms,
+    "Fees: {{title}}"
+  )
 })

@@ -26,7 +26,8 @@ const GROUPS = [
     group !== "Judges" &&
     group !== "Billing" &&
     group !== "Feedback" &&
-    group !== "Referrals"
+    group !== "Referrals" &&
+    group !== "Messaging"
 )
 
 /** Generated from the registry: a new setting appears here with no UI code. */

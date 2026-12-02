@@ -232,6 +232,12 @@ export const PLATFORM_PERMISSIONS = {
       "See reported solution posts and comments, and hide or show them again. Hiding is logged.",
     module: "Platform",
   },
+  "platform.messaging.manage": {
+    label: "Manage text messages",
+    description:
+      "GretLab's SMS and WhatsApp account: switching it on, the wording of each message, the monthly allowance per student, and what each organization sends.",
+    module: "Platform",
+  },
   "platform.feedback.manage": {
     label: "Manage feedback forms",
     description:

@@ -23,6 +23,7 @@ import { useViewer } from "@/features/account/use-viewer"
 import { api } from "@/lib/api/client"
 
 import { BrandingCard } from "./branding-card"
+import { OrgMessagingCard } from "@/features/messaging/components/org-messaging"
 import { ORG_TYPE } from "./public"
 
 import { useSummary, type Message, type Summary } from "./manage-shared"
@@ -267,6 +268,7 @@ export function SettingsForm({
         />
       )}
       <BrandingCard slug={slug} />
+      <OrgMessagingCard slug={slug} />
       <ModulesCard slug={slug} org={initial} onSaved={onSaved} />
     </>
   )

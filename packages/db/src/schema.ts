@@ -1011,6 +1011,18 @@ export const organizations = pgTable("organizations", {
     }>()
     .notNull()
     .default({}),
+  /**
+   * Text messages: off, GretLab's Twilio account, or the institution's own (its keys, the
+   * token sealed, purpose "messaging"), and its wording per event (`templates`).
+   */
+  messaging: jsonb("messaging")
+    .$type<{
+      mode?: "off" | "platform" | "own"
+      own?: { sid: string; authToken: string; smsFrom: string; whatsappFrom: string }
+      templates?: Record<string, { sms: string; contentSid: string }>
+    }>()
+    .notNull()
+    .default({}),
   moduleSettings: jsonb("module_settings")
     .$type<Record<string, unknown>>()
     .notNull()
@@ -1851,6 +1863,46 @@ export const webauthnChallenges = pgTable("webauthn_challenges", {
  * the channels they opted in to. The number is sealed; `phone_hash` (SHA-256 of the E.164
  * number) finds it when someone replies STOP. A code being confirmed lives here too.
  */
+/**
+ * SMS and WhatsApp waiting to be sent, sent, or given up on, as the email outbox is: written
+ * in the notification's transaction, sent after the response and by the cron. The number is
+ * sealed. `account` is whose Twilio sends it; GretLab's counts toward the monthly allowance.
+ */
+export const messageOutbox = pgTable(
+  "message_outbox",
+  {
+    id: id(),
+    orgId: uuid("org_id").references(() => organizations.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    channel: text("channel").$type<"sms" | "whatsapp">().notNull(),
+    account: text("account").$type<"platform" | "org">().notNull(),
+    /** The number, sealed (purpose "phone"). */
+    to: text("to").notNull(),
+    body: text("body").notNull().default(""),
+    contentSid: text("content_sid").notNull().default(""),
+    variables: jsonb("variables").$type<Record<string, string>>().notNull().default({}),
+    /** SMS segments (a WhatsApp message counts 1): what the allowance counts. */
+    units: integer("units").notNull().default(1),
+    status: text("status")
+      .$type<"queued" | "sending" | "sent" | "delivered" | "failed" | "skipped">()
+      .notNull()
+      .default("queued"),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
+    providerSid: text("provider_sid"),
+    errorCode: integer("error_code"),
+    error: text("error"),
+    createdAt: createdAt(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("message_outbox_due").on(table.status, table.nextAttemptAt),
+    index("message_outbox_org_month").on(table.orgId, table.account, table.createdAt),
+    index("message_outbox_sid").on(table.providerSid),
+  ]
+)
+
 export const messageNumbers = pgTable(
   "message_numbers",
   {

@@ -1,6 +1,7 @@
 import { z } from "zod"
 
 import { DEFAULT_FEEDBACK_QUESTIONS } from "./feedback.ts"
+import { DEFAULT_MESSAGE_TEMPLATES, messageTemplatesSchema } from "./messaging.ts"
 
 /**
  * Everything an admin can switch or tune from the dashboard. To add a setting, add it
@@ -385,6 +386,31 @@ export const SETTINGS = {
       .min(1)
       .max(20),
     default: DEFAULT_FEEDBACK_QUESTIONS,
+  },
+  // Text messages (Dashboard › Messaging): kept off the Settings page.
+  "messaging.enabled": {
+    label: "Text messages from GretLab's account",
+    description:
+      "Organizations that choose GretLab's account send SMS and WhatsApp through it (Twilio, set in the server's environment).",
+    group: "Messaging",
+    schema: z.boolean(),
+    default: false,
+  },
+  "messaging.per_student": {
+    label: "Messages per student a month",
+    description:
+      "How many messages an organization may send from GretLab's account each month, per student. Past it, messages are skipped; the bell and email still go.",
+    group: "Messaging",
+    schema: z.number().int().min(0).max(100),
+    default: 2,
+  },
+  "messaging.templates": {
+    label: "Message wording",
+    description:
+      "Per event: the SMS wording (as registered for DLT) and the WhatsApp template's Content SID, for GretLab's account.",
+    group: "Messaging",
+    schema: messageTemplatesSchema,
+    default: DEFAULT_MESSAGE_TEMPLATES,
   },
   // Judge machines (Dashboard › Judges, "Judge settings"): kept off the Settings page.
   "judges.max_running": {
