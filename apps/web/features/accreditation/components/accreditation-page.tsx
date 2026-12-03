@@ -28,6 +28,7 @@ import type {
 } from "@/features/accreditation/server"
 import { GroupPicker } from "@/features/orgs/components/group-picker"
 
+import { NaacTab } from "./naac"
 import { NirfTab } from "./nirf"
 import { api } from "@/lib/api/client"
 import { INDIAN_STATES } from "@workspace/judge"
@@ -45,10 +46,14 @@ export function AccreditationPage({ slug }: { slug: string }) {
       <Tabs defaultValue="nirf" className="min-w-0">
         <TabsList>
           <TabsTrigger value="nirf">NIRF</TabsTrigger>
+          <TabsTrigger value="naac">NAAC</TabsTrigger>
           <TabsTrigger value="programs">Programs</TabsTrigger>
         </TabsList>
         <TabsContent value="nirf" className="min-w-0 pt-4">
           <NirfTab slug={slug} />
+        </TabsContent>
+        <TabsContent value="naac" className="min-w-0 pt-4">
+          <NaacTab slug={slug} />
         </TabsContent>
         <TabsContent value="programs" className="min-w-0 pt-4">
           <ProgramsTab slug={slug} />

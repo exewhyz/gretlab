@@ -146,6 +146,35 @@ try {
   check("a teacher can't read the tables", (await teacher(`${A}/nirf`)).status === 403)
   check("a year from another organization is refused", (await iqac(`${A}/nirf?year=00000000-0000-4000-8000-000000000000`)).status === 404)
 
+  // ---------- the NAAC metrics
+  // Six applications for this year, a register with one present, one absent and one excused,
+  // feedback in two rounds (one with too few answers to count), and a class with a course outcome.
+  for (let i = 0; i < 6; i++) psql(`insert into admission_applications(org_id,year_id,number,applicant_id,student_name,birth_date,parent_name,phone) values ('${orgId}','${year.id}','APP-${i}','${uid("acc-o")}','Child ${i}','2008-01-01','Parent','sealed')`)
+  const imp = psql(`select u.id from users u where u.name='Acc Imp A'`)
+  const register = psql(`insert into teaching_sessions(org_id,group_id,teacher_id,day,minutes,kind) values ('${orgId}','${cse26.id}','${uid("acc-t")}','2026-09-01',0,'register') returning id`)
+  psql(`insert into attendance(session_id,user_id,present,status) values ('${register}','${kid}',true,'present'), ('${register}','${imp}',false,'absent'), ('${register}','${uid("acc-s1")}',false,'excused')`)
+  const cs = psql(`insert into class_subjects(org_id,group_id,subject_id) values ('${orgId}','${cse26.id}','${subject}') returning id`)
+  const q = `[{"id":"clear","kind":"rating","text":"Explains clearly"}]`
+  const counted = psql(`insert into feedback_rounds(org_id,title,questions,opens_at,closes_at) values ('${orgId}','Mid-term','${q}','2026-10-01','2026-10-10') returning id`)
+  const thin = psql(`insert into feedback_rounds(org_id,title,questions,opens_at,closes_at) values ('${orgId}','Thin','${q}','2026-11-01','2026-11-10') returning id`)
+  for (const [who, r] of [[kid, 4], [imp, 5], [uid("acc-s1"), 3]]) psql(`insert into feedback_responses(round_id,student_id,class_subject_id,teacher_id,answers) values ('${counted}','${who}','${cs}','${uid("acc-t")}','{"clear":${r}}')`)
+  for (const who of [kid, imp]) psql(`insert into feedback_responses(round_id,student_id,class_subject_id,teacher_id,answers) values ('${thin}','${who}','${cs}','${uid("acc-t")}','{"clear":1}')`)
+  psql(`insert into course_outcomes(org_id,group_id,code,title) values ('${orgId}','${cse26.id}','CO1','Writes programs')`)
+  const naac = (await iqac(`${A}/naac`)).json
+  const metric = (key) => naac?.metrics?.find((m) => m.key === key)
+  check("enrolment against sanctioned seats: this year's admissions", metric("enrolment")?.value === "2.5%" && metric("enrolment").detail === "3 admitted, 120 sanctioned", JSON.stringify(metric("enrolment")))
+  check("applications per seat, from Admissions", metric("demand")?.value === "0.1" && metric("demand").detail === "6 applications", JSON.stringify(metric("demand")))
+  check("admitted to reserved categories", metric("reserved")?.value === "66.7%", JSON.stringify(metric("reserved")))
+  check("students per full-time teacher, PhD share and experience, as in NIRF", metric("ratio")?.value === "5" && metric("phd")?.value === "100%" && metric("experience")?.value === "6 years")
+  check("pass percentage", metric("pass")?.value === "50%")
+  check("average attendance, excused not counted", metric("attendance")?.value === "50%" && metric("attendance").detail === "2 marks", JSON.stringify(metric("attendance")))
+  check("placement and progression of the outgoing batch", metric("placement")?.value === "66.7%" && metric("progression")?.value === "33.3%", JSON.stringify([metric("placement"), metric("progression")]))
+  check("student satisfaction: rounds with too few answers left out", metric("satisfaction")?.value === "4 / 5" && metric("satisfaction").detail === "3 answers in 1 feedback round", JSON.stringify(metric("satisfaction")))
+  check("a class whose grades the reader may not see is left out of outcomes, and said so", metric("outcomes")?.detail === "1 class whose grades you may not see left out", JSON.stringify(metric("outcomes")))
+  const naacCsv = await fetch(`${BASE}/api/v1${A}/naac?format=csv`, { headers: { cookie: `next-auth.session-token=${await session("acc-iq@example.com")}` } })
+  check("the metrics download as CSV", naacCsv.status === 200 && (await naacCsv.text()).includes('"2.6.3","Pass percentage","50%"'))
+  check("a teacher can't read them", (await teacher(`${A}/naac`)).status === 403)
+
   // ---------- the pages
   const browser = await chromium.launch()
   const errors = []
@@ -162,6 +191,10 @@ try {
     await p.getByTestId("nirf-strength").first().waitFor({ timeout: 30000 })
     check("the NIRF tables open first, with what's missing", await p.getByTestId("nirf-missing").isVisible())
     await p.screenshot({ path: SHOTS + "accreditation-nirf.png", fullPage: true })
+    await p.getByRole("tab", { name: "NAAC" }).click()
+    await p.getByTestId("naac-metric").first().waitFor({ timeout: 30000 })
+    check("the NAAC metrics show on their tab", (await p.getByTestId("naac-metric").count()) === 12)
+    await p.screenshot({ path: SHOTS + "accreditation-naac.png", fullPage: true })
     await p.getByRole("tab", { name: "Programs" }).click()
     await p.getByTestId("accreditation-program").first().waitFor({ timeout: 30000 })
     check("NIRF and NAAC is in the coordinator's sidebar", await p.getByRole("link", { name: "NIRF and NAAC", exact: true }).first().isVisible())
