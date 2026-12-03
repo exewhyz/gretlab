@@ -257,7 +257,6 @@ export function PrivacyPolicy({ facts }: { facts: LegalFacts }) {
             <Item term="Vercel">hosting the website, in Mumbai, India.</Item>
             <Item term="Supabase">the database, in Mumbai, India.</Item>
             <Item term="Amazon Web Services">the servers that run submitted code, in Sydney, Australia, in an isolated sandbox with no network access.</Item>
-            <Item term="Neon">an earlier copy of the database, in Sydney, Australia, kept until early December 2026 in case we need to move back, then deleted.</Item>
             <Item term="Google">sign-in with Google, and AdSense ads on public practice pages.</Item>
             <Item term="Our email provider">sending the emails described above.</Item>
             <Item term="Razorpay">taking payments for organizations&apos; plans, and students&apos; fees into their institution&apos;s own Razorpay account (UPI, cards and net banking), in India.</Item>

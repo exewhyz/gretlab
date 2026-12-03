@@ -1,5 +1,7 @@
 # Moving the live site's database to Mumbai (Neon → Supabase)
 
+> **Done.** The move finished on 22 November 2026, and the Neon project was deleted in December 2026. This is kept as the record of how it was done.
+
 Why: students are in India, but the web app and database run in Sydney. Every request from India
 travels to Sydney and back (about 300 ms, measured 21 November 2026: `x-vercel-id: bom1::syd1`),
 and a page change makes several. Neon has no region in India; Supabase has Mumbai
