@@ -25,3 +25,8 @@ export const intakeSchema = z.object({
   yearId: z.uuid(),
   sanctioned: z.number().int().min(0).max(100_000).nullable(),
 })
+
+/** The organization's own state, for counting students from within it. */
+export const accreditationSettingsSchema = z.object({
+  state: z.string().trim().max(60),
+})

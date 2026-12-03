@@ -35,7 +35,8 @@ const cleanup = () => {
 cleanup()
 psql(`insert into users(email,name,role) values ('admin@example.com','Admin','admin') on conflict (email) do nothing`)
 const people = ["acc-o", "acc-iq", "acc-t", "acc-s1"]
-for (const h of people) psql(`insert into users(email,name,role,handle) values ('${h}@example.com','${h} Name','student','${h}')`)
+const graduates = ["acc-g1", "acc-g2", "acc-g3"]
+for (const h of [...people, ...graduates]) psql(`insert into users(email,name,role,handle) values ('${h}@example.com','${h} Name','student','${h}')`)
 const uid = (h) => psql(`select id from users where email='${h}@example.com'`)
 const session = (email) => encode({ token: { email }, secret: SECRET })
 const client = async (email) => {
@@ -110,6 +111,41 @@ try {
   check("a student says they're going on to higher studies", (await student(`${O}/placements/me`, { method: "PUT", body: { resumeUrl: "", skills: "", note: "", optedOut: false, progression: "higher_studies", progressionNote: "M.Tech, IIT Madras" } })).status === 200 && psql(`select progression||'/'||progression_note from placement_profiles where user_id='${uid("acc-s1")}'`) === "higher_studies/M.Tech, IIT Madras")
   check("…or the placement office records it", (await iqac(`${O}/placements/students/${uid("acc-s1")}`, { method: "PUT", body: { passingYear: 2030, cgpaOverride: null, progression: "self_employed" } })).status === 200 && psql(`select progression from placement_profiles where user_id='${uid("acc-s1")}'`) === "self_employed")
 
+  // ---------- the NIRF tables
+  check("the institution's state must be one of India's", (await iqac(`${A}/settings`, { method: "PUT", body: { state: "Atlantis" } })).json?.error?.code === "bad_state")
+  check("…and is set", (await iqac(`${A}/settings`, { method: "PUT", body: { state: "Tamil Nadu" } })).json?.settings?.state === "Tamil Nadu")
+  // A batch admitted in July 2023 to the four-year program, due to graduate at the end of 2026-2027.
+  for (const [i, h] of graduates.entries()) {
+    psql(`insert into org_members(org_id,user_id,status,joined_via) values ('${orgId}','${uid(h)}','active','created')`)
+    psql(`insert into student_records(org_id,user_id,admission_no,admitted_on,gender) values ('${orgId}','${uid(h)}','ACC-G${i}','2023-07-15','${i === 0 ? "female" : "male"}')`)
+    psql(`insert into enrolments(org_id,year_id,user_id,group_id,status) values ('${orgId}','${year.id}','${uid(h)}','${cse26.id}','${i < 2 ? "graduated" : "active"}')`)
+  }
+  const company = (await iqac(`${O}/placements/companies`, { body: { name: "Acc Corp" } })).json
+  const drive = (await iqac(`${O}/placements/drives`, { body: { companyId: company.id, title: "Hiring", kind: "full_time", ctc: 10, opensAt: new Date(Date.now() - 86_400_000).toISOString(), closesAt: new Date(Date.now() + 86_400_000).toISOString(), audience: [], rounds: [] } })).json
+  for (const [h, ctc] of [["acc-g1", 10], ["acc-g2", 7]]) psql(`insert into placement_applications(org_id,drive_id,student_id,status,offer_ctc,offered_on) values ('${orgId}','${drive.id}','${uid(h)}','accepted',${ctc},'2026-12-01')`)
+  psql(`insert into placement_profiles(org_id,user_id,progression) values ('${orgId}','${uid("acc-g3")}','higher_studies')`)
+  // A published exam: one paper, Acc Kid One passes it, Acc Imp A doesn't.
+  const subject = psql(`insert into subjects(org_id,name) values ('${orgId}','Maths') returning id`)
+  const exam = psql(`insert into term_exams(org_id,year_id,name,published_at) values ('${orgId}','${year.id}','Mid-semester',now()) returning id`)
+  const paper = psql(`insert into exam_papers(org_id,exam_id,group_id,subject_id,max_marks,pass_marks) values ('${orgId}','${exam}','${cse26.id}','${subject}',100,40) returning id`)
+  psql(`insert into exam_marks(paper_id,user_id,marks) values ('${paper}','${kid}',55), ('${paper}','${psql(`select u.id from users u where u.name='Acc Imp A'`)}',30)`)
+  const nirf = (await iqac(`${A}/nirf`)).json
+  const all = (rows) => rows?.find((r) => r.total)
+  const cseRow = nirf?.strength?.find((r) => r.program === "CSE")
+  check("student strength by program: the year's enrolled students and the sanctioned intake", cseRow?.students === 5 && cseRow.sanctioned === 120 && all(nirf.strength)?.students === 5, JSON.stringify(nirf?.strength).slice(0, 300))
+  check("…by gender, state and category", cseRow?.male === 2 && cseRow.female === 1 && cseRow.withinState === 1 && cseRow.outsideIndia === 1 && cseRow.stateNotGiven === 3 && cseRow.sc === 1 && cseRow.sociallyChallenged === 1 && cseRow.general === 1 && cseRow.categoryNotGiven === 3, JSON.stringify(cseRow))
+  const out = nirf?.outcomes?.find((r) => r.program === "CSE")
+  check("graduation outcomes: the batch due this year, in time, placed, median package, higher studies", out?.admitted === 3 && out.inTime === 2 && out.inTimePercent === 66.7 && out.placed === 2 && out.medianCtc === 8.5 && out.higherStudies === 1, JSON.stringify(nirf?.outcomes))
+  check("faculty: teaching staff with PhD, experience, and students per faculty", nirf?.faculty?.faculty === 1 && nirf.faculty.phd === 1 && nirf.faculty.phdPercent === 100 && nirf.faculty.averageExperience === 6 && nirf.faculty.studentsPerFaculty === 5, JSON.stringify(nirf?.faculty))
+  const res = nirf?.results?.find((r) => r.program === "CSE")
+  check("results: of those who sat published exams, who passed everything", res?.appeared === 2 && res.passed === 1 && res.passPercent === 50, JSON.stringify(nirf?.results))
+  check("what's missing: categories and home states not given", nirf?.missing?.noCategory === 3 && nirf.missing.noHomeState === 3 && nirf.missing.noState === false, JSON.stringify(nirf?.missing))
+  const csvRes = await fetch(`${BASE}/api/v1${A}/nirf?format=csv&table=strength`, { headers: { cookie: `next-auth.session-token=${await session("acc-iq@example.com")}` } })
+  const csvText = await csvRes.text()
+  check("each table downloads as CSV", csvRes.status === 200 && csvText.startsWith('"Program","Level","Sanctioned intake"') && csvText.includes('"CSE","Undergraduate","120","5"'), csvText.slice(0, 200))
+  check("a teacher can't read the tables", (await teacher(`${A}/nirf`)).status === 403)
+  check("a year from another organization is refused", (await iqac(`${A}/nirf?year=00000000-0000-4000-8000-000000000000`)).status === 404)
+
   // ---------- the pages
   const browser = await chromium.launch()
   const errors = []
@@ -123,6 +159,10 @@ try {
     }
     const p = await open("acc-iq@example.com", 1440)
     await p.goto(`${BASE}${O}/manage/accreditation`)
+    await p.getByTestId("nirf-strength").first().waitFor({ timeout: 30000 })
+    check("the NIRF tables open first, with what's missing", await p.getByTestId("nirf-missing").isVisible())
+    await p.screenshot({ path: SHOTS + "accreditation-nirf.png", fullPage: true })
+    await p.getByRole("tab", { name: "Programs" }).click()
     await p.getByTestId("accreditation-program").first().waitFor({ timeout: 30000 })
     check("NIRF and NAAC is in the coordinator's sidebar", await p.getByRole("link", { name: "NIRF and NAAC", exact: true }).first().isVisible())
     await p.getByLabel("Sanctioned intake for CSE").fill("132")
@@ -135,6 +175,10 @@ try {
     check("the student's record shows category and home state", await p.getByText("Outside India").first().isVisible())
     const phone = await open("acc-iq@example.com", 390)
     await phone.goto(`${BASE}${O}/manage/accreditation`)
+    await phone.getByTestId("nirf-strength").first().waitFor({ timeout: 30000 })
+    check("the NIRF tables on a phone, without sideways scrolling", await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1))
+    await phone.screenshot({ path: SHOTS + "accreditation-nirf-phone.png", fullPage: true })
+    await phone.getByRole("tab", { name: "Programs" }).click()
     await phone.getByTestId("accreditation-program").first().waitFor({ timeout: 30000 })
     check("the programs on a phone, without sideways scrolling", await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1))
     await phone.screenshot({ path: SHOTS + "accreditation-programs-phone.png", fullPage: true })

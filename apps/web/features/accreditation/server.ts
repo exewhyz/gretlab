@@ -2,10 +2,12 @@ import {
   academicYears,
   accreditationPrograms,
   getDb,
+  organizations,
   programIntakes,
   sql,
   type User,
 } from "@workspace/db"
+import { INDIAN_STATES, readAccreditationSettings } from "@workspace/judge"
 import { z } from "zod"
 
 import { pathName } from "@/features/campus/people"
@@ -18,7 +20,12 @@ import {
 import { ApiError, notFound } from "@/lib/api/route"
 import { byName } from "@/lib/by-name"
 
-import { LEVEL_LABEL, type intakeSchema, type programSchema } from "./schemas"
+import {
+  LEVEL_LABEL,
+  type accreditationSettingsSchema,
+  type intakeSchema,
+  type programSchema,
+} from "./schemas"
 
 /*
  * NIRF and NAAC data (the owner's decisions, 3 December 2026; packages/judge/src/accreditation.ts
@@ -258,4 +265,49 @@ export async function programsOf(ctx: OrgContext) {
     .from(accreditationPrograms)
     .where(eq(accreditationPrograms.orgId, ctx.org.id))
     .orderBy(asc(accreditationPrograms.createdAt))
+}
+
+/** The organization's NIRF and NAAC settings: its own state. */
+export async function accreditationSettings(slug: string, user: User) {
+  const { ctx, can } = await accreditationContext(slug, user)
+  return { can, settings: readAccreditationSettings(ctx.org.moduleSettings) }
+}
+
+/** Sets the organization's own state (one of India's states and union territories). */
+export async function saveAccreditationSettings(
+  slug: string,
+  user: User,
+  input: z.infer<typeof accreditationSettingsSchema>
+) {
+  const ctx = await editor(slug, user)
+  if (
+    input.state !== "" &&
+    !(INDIAN_STATES as readonly string[]).includes(input.state)
+  )
+    throw new ApiError(
+      400,
+      "bad_state",
+      "Choose one of India's states or union territories."
+    )
+  const before = readAccreditationSettings(ctx.org.moduleSettings).state
+  await getDb()
+    .update(organizations)
+    .set({
+      moduleSettings: {
+        ...(ctx.org.moduleSettings ?? {}),
+        accreditation: { state: input.state },
+      },
+    })
+    .where(eq(organizations.id, ctx.org.id))
+  await writeAudit(
+    ctx,
+    "accreditation.settings",
+    "Changed the institution's state",
+    {
+      changes: [
+        { field: "State", from: before || "—", to: input.state || "—" },
+      ],
+    }
+  )
+  return { settings: { state: input.state } }
 }

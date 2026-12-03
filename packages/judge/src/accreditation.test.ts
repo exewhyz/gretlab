@@ -5,6 +5,7 @@ import {
   CATEGORIES,
   INDIAN_STATES,
   OUTSIDE_INDIA,
+  readAccreditationSettings,
   demandRatio,
   inStipulatedTime,
   median,
@@ -71,4 +72,16 @@ test("the median, and demand per seat", () => {
   assert.equal(median([6, 8, 10, 12]), 9)
   assert.equal(demandRatio(450, 120), 3.8)
   assert.equal(demandRatio(10, 0), null)
+})
+
+test("the institution's own state, from its settings", () => {
+  assert.deepEqual(readAccreditationSettings(null), { state: "" })
+  assert.deepEqual(
+    readAccreditationSettings({ accreditation: { state: "Kerala" } }),
+    { state: "Kerala" }
+  )
+  assert.deepEqual(
+    readAccreditationSettings({ accreditation: { state: "Atlantis" } }),
+    { state: "" }
+  )
 })

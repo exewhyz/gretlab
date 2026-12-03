@@ -158,3 +158,18 @@ export function inStipulatedTime(
   by.setUTCDate(by.getUTCDate() + 183)
   return new Date(`${graduatedOn}T00:00:00Z`) <= by
 }
+
+/** The organization's NIRF and NAAC settings (module_settings.accreditation): its own state. */
+export function readAccreditationSettings(moduleSettings: unknown): {
+  state: string
+} {
+  const raw = (moduleSettings as { accreditation?: { state?: unknown } } | null)
+    ?.accreditation?.state
+  return {
+    state:
+      typeof raw === "string" &&
+      (INDIAN_STATES as readonly string[]).includes(raw)
+        ? raw
+        : "",
+  }
+}

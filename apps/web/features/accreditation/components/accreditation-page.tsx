@@ -22,12 +22,19 @@ import { ConfirmButton } from "@/components/confirm"
 import { Field, FormMessage, SelectInput, TextInput } from "@/components/form"
 import { Loading, PageTitle, Table } from "@/features/admin/components/shell"
 import { LEVEL_LABEL, LEVELS } from "@/features/accreditation/schemas"
-import type { listPrograms } from "@/features/accreditation/server"
+import type {
+  accreditationSettings,
+  listPrograms,
+} from "@/features/accreditation/server"
 import { GroupPicker } from "@/features/orgs/components/group-picker"
+
+import { NirfTab } from "./nirf"
 import { api } from "@/lib/api/client"
+import { INDIAN_STATES } from "@workspace/judge"
 import type { ApiResult } from "@/lib/api/types"
 
 type Programs = ApiResult<typeof listPrograms>
+type Settings = ApiResult<typeof accreditationSettings>
 type Program = Programs["programs"][number]
 
 /** Manage › NIRF and NAAC: the tables, and the programs they count. */
@@ -35,10 +42,14 @@ export function AccreditationPage({ slug }: { slug: string }) {
   return (
     <div className="grid min-w-0 gap-4 *:min-w-0">
       <PageTitle>NIRF and NAAC</PageTitle>
-      <Tabs defaultValue="programs" className="min-w-0">
+      <Tabs defaultValue="nirf" className="min-w-0">
         <TabsList>
+          <TabsTrigger value="nirf">NIRF</TabsTrigger>
           <TabsTrigger value="programs">Programs</TabsTrigger>
         </TabsList>
+        <TabsContent value="nirf" className="min-w-0 pt-4">
+          <NirfTab slug={slug} />
+        </TabsContent>
         <TabsContent value="programs" className="min-w-0 pt-4">
           <ProgramsTab slug={slug} />
         </TabsContent>
@@ -95,6 +106,7 @@ function ProgramsTab({ slug }: { slug: string }) {
           <Button onClick={() => setEditing("new")}>Add a program</Button>
         )}
       </div>
+      <StateSetting slug={slug} disabled={!data.can.programs} />
       {data.years.length === 0 && (
         <p className="text-body-sm text-body">
           Add an academic year under Academic years first; intakes are set per
@@ -315,5 +327,46 @@ function ProgramDialog({
         </form>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** The institution's own state: students from it count as "within the state". */
+function StateSetting({ slug, disabled }: { slug: string; disabled: boolean }) {
+  const client = useQueryClient()
+  const { data } = useQuery({
+    queryKey: ["org", slug, "accreditation", "settings"],
+    queryFn: () => api<Settings>(`/orgs/${slug}/accreditation/settings`),
+  })
+  const save = useMutation({
+    mutationFn: (state: string) =>
+      api(`/orgs/${slug}/accreditation/settings`, {
+        method: "PUT",
+        body: { state },
+      }),
+    onSuccess: () =>
+      client.invalidateQueries({ queryKey: ["org", slug, "accreditation"] }),
+    meta: { success: "State saved." },
+  })
+  if (!data) return null
+  return (
+    <div className="max-w-xs">
+      <Field
+        label="Your institution's state"
+        help="Students from it count as from within the state."
+      >
+        <SelectInput
+          value={data.settings.state}
+          disabled={disabled || save.isPending}
+          onChange={(e) => save.mutate(e.target.value)}
+        >
+          <option value="">Not set</option>
+          {INDIAN_STATES.map((st) => (
+            <option key={st} value={st}>
+              {st}
+            </option>
+          ))}
+        </SelectInput>
+      </Field>
+    </div>
   )
 }
