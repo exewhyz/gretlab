@@ -62,3 +62,31 @@ export const placementSettingsSchema = z.object({
   mode: z.enum(["one", "unlimited"]),
   dreamMultiple: z.number().min(1).max(10),
 })
+
+/** A student's own placement profile. */
+export const placementProfileSchema = z.object({
+  resumeUrl: z
+    .string()
+    .trim()
+    .max(500)
+    .refine(
+      (v) => v === "" || /^https:\/\/\S+\.\S+$/i.test(v),
+      "A full https:// address, like a Google Drive or GitHub link"
+    )
+    .default(""),
+  skills: z.string().trim().max(500).default(""),
+  note: z.string().trim().max(1000).default(""),
+  optedOut: z.boolean().default(false),
+})
+
+/** What the office sets for one student: their passing-out year and a CGPA by hand. */
+export const studentPlacementSchema = z.object({
+  passingYear: z.number().int().min(2000).max(2100).nullable(),
+  cgpaOverride: z.number().min(0).max(10).nullable(),
+})
+
+/** The office sets a passing-out year for a whole class at once. */
+export const classPassingYearSchema = z.object({
+  groupId: z.uuid(),
+  passingYear: z.number().int().min(2000).max(2100),
+})

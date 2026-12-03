@@ -226,6 +226,15 @@ function navFor(shell: Shell): { group: string; items: Item[] }[] {
         ...(shell.modules.includes("finance")
           ? [{ key: "fees", label: "Fees", href: `${base}/fees/me` }]
           : []),
+        ...(shell.modules.includes("placement")
+          ? [
+              {
+                key: "placements",
+                label: "Placements",
+                href: `${base}/placements`,
+              },
+            ]
+          : []),
         ...(shell.modules.includes("subjects")
           ? [{ key: "feedback", label: "Feedback", href: `${base}/feedback` }]
           : []),

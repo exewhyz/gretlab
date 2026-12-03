@@ -12,6 +12,7 @@ import {
   type User,
 } from "@workspace/db"
 import { readPlacementSettings } from "@workspace/judge"
+import { after } from "next/server"
 import { z } from "zod"
 
 import {
@@ -30,6 +31,7 @@ import {
   driveStatusSchema,
   placementSettingsSchema,
 } from "./schemas"
+import { tellEligible } from "./opening"
 
 /*
  * The placement cell's office side: companies, drives (who may apply, what they pay, their
@@ -367,6 +369,15 @@ export async function setDriveStatus(
     "placement.drive",
     `${drive.title}: ${drive.status} → ${input.status}`
   )
+  // The first time a drive opens, the students eligible for it are told.
+  if (drive.status === "draft" && input.status === "open") {
+    const run = () => tellEligible(ctx, row!)
+    try {
+      after(run)
+    } catch {
+      void run()
+    }
+  }
   return row!
 }
 

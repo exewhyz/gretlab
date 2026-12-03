@@ -560,6 +560,8 @@ export async function creditCard(
     terms: all.filter((t) => t.yearId === showYear),
     cgpa: cgpa(done),
     earned: all.reduce((a, t) => a + t.earned, 0),
+    /** Courses failed in every term so far (placement eligibility reads it). */
+    backlogs: all.reduce((a, t) => a + t.backlogs, 0),
   }
 }
 

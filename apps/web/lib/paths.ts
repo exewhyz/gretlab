@@ -34,6 +34,8 @@ export function orgPages(slug: string) {
     results: (studentId: string | "me") => `${base}/results/${studentId}`,
     /** A student's fees, for them or their parent ("me" for your own). */
     fees: (studentId: string | "me") => `${base}/fees/${studentId}`,
+    /** A student's placements: their profile, drives and applications. */
+    placements: `${base}/placements`,
     /** A class (group) page, optionally on one tab. */
     cls: (groupId: string, tab?: ClassTab, extra?: Record<string, string>) => {
       const q = new URLSearchParams({

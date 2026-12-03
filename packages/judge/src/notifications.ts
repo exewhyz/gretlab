@@ -166,6 +166,15 @@ export const NOTIFICATION_EVENTS = {
     emailByDefault: true,
     messaging: true,
   },
+  "placement.update": {
+    label: "Placements",
+    description:
+      "A placement drive you're eligible for opens, or your application moves on.",
+    audience: "students",
+    kinds: ["placement"],
+    emailByDefault: true,
+    messaging: true,
+  },
   "university.affiliation": {
     label: "Affiliation",
     description:
