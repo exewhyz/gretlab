@@ -133,7 +133,7 @@ export const AROUND: Record<Audience, { title: string; items: [string, string][]
       ["Outcomes", "CO and PO attainment from marks"],
       ["Lab exams", "one sitting, the lab's network if you like"],
       ["Fees and receipts", "online into your own Razorpay account"],
-      ["Your LMS", "LTI 1.3, with grades sent back"],
+      ["Placements", "drives, a coding round judged here, the record"],
     ],
   },
   coaching: {

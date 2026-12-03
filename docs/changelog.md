@@ -8,6 +8,21 @@ aren't listed.
 
 ## 3 December 2026
 
+### The placement cell
+
+- Colleges and universities run campus placements in GretLab (switch on **Placements** in
+  Settings › Modules): companies, drives with who may apply (classes, passing-out year, minimum
+  CGPA, backlogs), and rounds. A suggested **Placement officer** role runs it.
+- Students see open drives for their class under **Placements**, with whether they're eligible
+  and why not (CGPA and backlogs come from their published results), keep a profile with a
+  résumé link and skills, apply, and accept or decline offers. They're told when a drive they're
+  eligible for opens, and at every round.
+- A drive's coding round is a GretLab contest only its applicants at that round can open; a
+  cut-off moves the top on. Interviews are marked on the page or from the company's list.
+- **Download for the recruiter** gives a spreadsheet of applicants (phone numbers only if you
+  tick them), and the **Record** tab shows each passing-out year's placed share and packages by
+  branch and company. See [Placement cell](/features/assessment/placements/).
+
 ### SMS and WhatsApp
 
 - Students and parents can get some news by SMS or WhatsApp: a child's absence, fees, marks and

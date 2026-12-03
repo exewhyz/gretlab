@@ -109,6 +109,14 @@ export function PrivacyPolicy({ facts }: { facts: LegalFacts }) {
               approved it), your internal marks (entered by your college) and university marks
               (entered by the university), and the results worked out from them.
             </Item>
+            <Item term="Placements">
+              if your college runs its placement cell in {site}: your placement profile (a résumé
+              link, skills, a note for recruiters, and whether you opted out), your passing-out
+              year and any CGPA the placement office set by hand, the drives you applied to, your
+              result in each round (with a coding round&apos;s score) and any offer (the package,
+              the day, and whether you accepted). Your CGPA and backlogs are read from your
+              published results, not kept again.
+            </Item>
             <Item term="Referrals">
               your referral code and link; which organizations were registered or paid with it,
               and where each is (waiting, active, paying); what you earned from each payment and
@@ -229,6 +237,15 @@ export function PrivacyPolicy({ facts }: { facts: LegalFacts }) {
             figures, and how many graded submissions you made in the coding lab. Never your email,
             fees, parents, hostel, transport, leave or the rest of your record, and nothing once
             your college stops being affiliated (published results stay on your report card).
+          </Item>
+          <Item term="Recruiters, through your placement office">
+            when you apply to a placement drive, your college&apos;s placement office may send the
+            company a spreadsheet of its applicants: your name, email, admission and university
+            registration numbers, class, passing-out year, CGPA, backlogs, résumé link, skills,
+            your note, your coding record (problems solved and contest rating), your result in
+            each round and any offer. Your phone number only if the office chooses to include it.
+            Recruiters don&apos;t sign in to {site}; each download is recorded in your college&apos;s
+            activity log, and what the company does with it is under its own policy.
           </Item>
           <Item term="Enquiries">
             what you send through the contact form is read by the people who run {site} and look

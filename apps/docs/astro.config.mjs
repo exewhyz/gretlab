@@ -143,6 +143,7 @@ export default defineConfig({
                 { label: "Exams and report cards", slug: "features/assessment/exams-and-report-cards" },
                 { label: "Course and program outcomes", slug: "features/assessment/outcomes" },
                 { label: "Universities and affiliated colleges", slug: "features/assessment/universities" },
+                { label: "Placement cell", slug: "features/assessment/placements" },
               ],
             },
             {
