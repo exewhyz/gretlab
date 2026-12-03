@@ -133,6 +133,12 @@ export const PERMISSIONS = {
       "Companies, drives, rounds, offers, recruiter exports and the placement record (Placements module). Grant this, or the finer actions under it.",
     module: "Placements",
   },
+  "payroll.manage": {
+    label: "Run payroll",
+    description:
+      "Salary structures, staff pay, monthly runs, payslips and the registers (Payroll module). Grant this, or the finer actions under it.",
+    module: "Payroll",
+  },
   "research.manage": {
     label: "Run research records",
     description:
@@ -580,6 +586,26 @@ export const PERMISSIONS = {
     description: "Drives, applicants and the placement record, read only. Organization-wide.",
     module: "Placements",
     parent: "placement.manage",
+  },
+  "payroll.prepare": {
+    label: "Prepare payroll",
+    description:
+      "Salary structures, each staff member's pay, and preparing a month (adjusting its lines). Organization-wide.",
+    module: "Payroll",
+    parent: "payroll.manage",
+  },
+  "payroll.approve": {
+    label: "Approve payroll",
+    description:
+      "Approve a month someone else prepared: it locks, payslips go out and the bank file is ready. Organization-wide.",
+    module: "Payroll",
+    parent: "payroll.manage",
+  },
+  "payroll.view": {
+    label: "See payroll",
+    description: "Every month's run, the registers and the summaries, read only. Organization-wide.",
+    module: "Payroll",
+    parent: "payroll.manage",
   },
   "research.verify": {
     label: "Verify research records",

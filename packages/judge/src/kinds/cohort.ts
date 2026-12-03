@@ -40,6 +40,7 @@ export const cohort = {
     "leave",
     "training",
     "events",
+    "payroll",
   ],
   defaults: ["coding", "attendance"],
   grading: "none",

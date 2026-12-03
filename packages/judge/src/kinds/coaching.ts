@@ -48,6 +48,7 @@ export const coaching = {
     "training",
     "events",
     "finance",
+    "payroll",
   ],
   defaults: [
     "coding",

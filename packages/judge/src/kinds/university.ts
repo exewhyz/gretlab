@@ -58,6 +58,7 @@ export const university = {
     "accreditation",
     "research",
     "affiliation",
+    "payroll",
   ],
   defaults: [
     "coding",

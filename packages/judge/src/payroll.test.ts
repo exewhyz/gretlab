@@ -11,6 +11,7 @@ import {
   pfFor,
   professionalTax,
   prorate,
+  startingRules,
   type PayrollRules,
   type PtTable,
   type SalaryComponent,
@@ -273,4 +274,12 @@ test("the financial year's months: which year, and how many are left", () => {
   assert.equal(monthsLeftInYear(12), 4)
   assert.equal(monthsLeftInYear(1), 3)
   assert.equal(monthsLeftInYear(3), 1)
+})
+
+test("starting rules are never checked: nobody runs payroll until staff confirm them", () => {
+  const r = startingRules()
+  assert.equal(r.checked, false)
+  assert.equal(r.pf.wageCeiling, 15000)
+  assert.equal(professionalTax(r.pt.Karnataka, 30000, 2, "male"), 300)
+  assert.equal(professionalTax(r.pt.Delhi, 30000, 5, "male"), 0)
 })

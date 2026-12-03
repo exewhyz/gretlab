@@ -238,6 +238,12 @@ export const PLATFORM_PERMISSIONS = {
       "GretLab's SMS and WhatsApp account: switching it on, the wording of each message, the monthly allowance per student, and what each organization sends.",
     module: "Platform",
   },
+  "platform.payroll.manage": {
+    label: "Manage payroll rules",
+    description:
+      "The PF, ESI, income tax and professional tax rates every organization's payroll uses, by financial year, and marking a year checked.",
+    module: "Platform",
+  },
   "platform.feedback.manage": {
     label: "Manage feedback forms",
     description:

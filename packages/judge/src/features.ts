@@ -2,6 +2,10 @@ import { z } from "zod"
 
 import { DEFAULT_FEEDBACK_QUESTIONS } from "./feedback.ts"
 import { DEFAULT_MESSAGE_TEMPLATES, messageTemplatesSchema } from "./messaging.ts"
+import {
+  payrollRulesSettingSchema,
+  STARTING_PAYROLL_RULES,
+} from "./payroll.ts"
 
 /**
  * Everything an admin can switch or tune from the dashboard. To add a setting, add it
@@ -411,6 +415,15 @@ export const SETTINGS = {
     group: "Messaging",
     schema: messageTemplatesSchema,
     default: DEFAULT_MESSAGE_TEMPLATES,
+  },
+  // Payroll rules per financial year (Dashboard › Payroll rules): kept off the Settings page.
+  "payroll.rules": {
+    label: "Payroll rules",
+    description:
+      "PF, ESI, income tax and professional tax rates by financial year; a year is used only once marked checked.",
+    group: "Payroll",
+    schema: payrollRulesSettingSchema,
+    default: STARTING_PAYROLL_RULES,
   },
   // Judge machines (Dashboard › Judges, "Judge settings"): kept off the Settings page.
   "judges.max_running": {

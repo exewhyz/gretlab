@@ -31,7 +31,7 @@ export const company = {
     assessments: "Assessments",
   },
   groupLevels: ["Department", "Team"],
-  capabilities: ["coding", "attendance", "training", "events"],
+  capabilities: ["coding", "attendance", "training", "events", "payroll"],
   defaults: ["coding", "training"],
   grading: "none",
   groupDates: false,

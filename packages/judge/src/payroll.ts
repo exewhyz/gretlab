@@ -1,3 +1,5 @@
+import { z } from "zod"
+
 /**
  * Staff payroll (the owner's decisions, 3 December 2026): GretLab works out PF, ESI, professional
  * tax and monthly TDS, from rates kept as settings per financial year (never in code, as the
@@ -221,3 +223,212 @@ export function payrollYear(month: string) {
   const start = m >= 4 ? y : y - 1
   return `${start}-${String((start + 1) % 100).padStart(2, "0")}`
 }
+
+/** A financial year's rules as the platform keeps them, with whether staff have checked them. */
+export interface YearRules extends PayrollRules {
+  /** Platform staff confirmed these against current notifications; until then nobody runs on them. */
+  checked: boolean
+  /** Where they came from, or what changed. */
+  note: string
+}
+
+const slabsNew: Regime["slabs"] = [
+  { upTo: 400000, rate: 0 },
+  { upTo: 800000, rate: 5 },
+  { upTo: 1200000, rate: 10 },
+  { upTo: 1600000, rate: 15 },
+  { upTo: 2000000, rate: 20 },
+  { upTo: 2400000, rate: 25 },
+  { upTo: null, rate: 30 },
+]
+const slabsOld: Regime["slabs"] = [
+  { upTo: 250000, rate: 0 },
+  { upTo: 500000, rate: 5 },
+  { upTo: 1000000, rate: 20 },
+  { upTo: null, rate: 30 },
+]
+
+/**
+ * Starting values, entered from public sources in December 2026 and **not checked**: platform
+ * staff confirm each against the current EPFO, ESIC, income tax and state notifications (the PF
+ * ceiling is reported as both ₹15,000 and ₹25,000) and mark the year checked before anyone runs
+ * payroll on it. States without a table here have no professional tax until one is added.
+ */
+export function startingRules(): YearRules {
+  return {
+    checked: false,
+    note: "Starting values from public sources (December 2026). Check every figure before marking checked.",
+    pf: {
+      employeeRate: 12,
+      employerRate: 12,
+      wageCeiling: 15000,
+      epsRate: 8.33,
+      epsWageCeiling: 15000,
+    },
+    esi: { grossCeiling: 21000, employeeRate: 0.75, employerRate: 3.25 },
+    tax: {
+      new: {
+        slabs: slabsNew,
+        standardDeduction: 75000,
+        rebateLimit: 1200000,
+        rebateMax: 60000,
+        marginalRelief: true,
+      },
+      old: {
+        slabs: slabsOld,
+        standardDeduction: 50000,
+        rebateLimit: 500000,
+        rebateMax: 12500,
+        marginalRelief: false,
+      },
+      cessRate: 4,
+      surcharge: [
+        { above: 5000000, rate: 10 },
+        { above: 10000000, rate: 15 },
+        { above: 20000000, rate: 25 },
+      ],
+    },
+    pt: {
+      Karnataka: {
+        basis: "monthly",
+        slabs: [
+          { from: 0, amount: 0 },
+          { from: 25000, amount: 200, february: 300 },
+        ],
+      },
+      Maharashtra: {
+        basis: "monthly",
+        slabs: [
+          { from: 0, amount: 0 },
+          { from: 7501, amount: 175, women: 0 },
+          { from: 10001, amount: 200, february: 300, women: 0 },
+          { from: 25001, amount: 200, february: 300 },
+        ],
+      },
+      Telangana: {
+        basis: "monthly",
+        slabs: [
+          { from: 0, amount: 0 },
+          { from: 15001, amount: 150 },
+          { from: 20001, amount: 200 },
+        ],
+      },
+      "Andhra Pradesh": {
+        basis: "monthly",
+        slabs: [
+          { from: 0, amount: 0 },
+          { from: 15001, amount: 150 },
+          { from: 20001, amount: 200 },
+        ],
+      },
+      "West Bengal": {
+        basis: "monthly",
+        slabs: [
+          { from: 0, amount: 0 },
+          { from: 10001, amount: 110 },
+          { from: 15001, amount: 130 },
+          { from: 25001, amount: 150 },
+          { from: 40001, amount: 200 },
+        ],
+      },
+      Gujarat: {
+        basis: "monthly",
+        slabs: [
+          { from: 0, amount: 0 },
+          { from: 12000, amount: 200 },
+        ],
+      },
+      "Tamil Nadu": {
+        basis: "half_yearly",
+        deductIn: [9, 3],
+        slabs: [
+          { from: 0, amount: 0 },
+          { from: 21001, amount: 180 },
+          { from: 30001, amount: 425 },
+          { from: 45001, amount: 930 },
+          { from: 60001, amount: 1025 },
+          { from: 75001, amount: 1250 },
+        ],
+      },
+      Kerala: {
+        basis: "half_yearly",
+        deductIn: [9, 3],
+        slabs: [
+          { from: 0, amount: 0 },
+          { from: 12000, amount: 120 },
+          { from: 18000, amount: 180 },
+          { from: 30000, amount: 300 },
+          { from: 45000, amount: 450 },
+          { from: 60000, amount: 600 },
+          { from: 75000, amount: 750 },
+          { from: 100000, amount: 1000 },
+          { from: 125000, amount: 1250 },
+        ],
+      },
+    },
+  }
+}
+
+const money = z.number().min(0).max(1_000_000_000)
+const pct = z.number().min(0).max(100)
+const slabsSchema = z
+  .array(z.object({ upTo: money.nullable(), rate: pct }))
+  .min(1)
+  .max(20)
+  .refine((s) => s.at(-1)!.upTo === null, "The last slab has no upper end.")
+const regimeSchema = z.object({
+  slabs: slabsSchema,
+  standardDeduction: money,
+  rebateLimit: money,
+  rebateMax: money,
+  marginalRelief: z.boolean(),
+})
+const ptSchema = z.object({
+  basis: z.enum(["monthly", "half_yearly"]),
+  deductIn: z.array(z.number().int().min(1).max(12)).max(12).optional(),
+  slabs: z
+    .array(
+      z.object({
+        from: money,
+        amount: money,
+        february: money.optional(),
+        women: money.optional(),
+      })
+    )
+    .min(1)
+    .max(30),
+})
+
+/** One financial year's rules, as an editor sends them. */
+export const yearRulesSchema = z.object({
+  checked: z.boolean(),
+  note: z.string().trim().max(500).default(""),
+  pf: z.object({
+    employeeRate: pct,
+    employerRate: pct,
+    wageCeiling: money,
+    epsRate: pct,
+    epsWageCeiling: money,
+  }),
+  esi: z.object({ grossCeiling: money, employeeRate: pct, employerRate: pct }),
+  tax: z.object({
+    new: regimeSchema,
+    old: regimeSchema,
+    cessRate: pct,
+    surcharge: z.array(z.object({ above: money, rate: pct })).max(10),
+  }),
+  pt: z.record(z.string().trim().min(1).max(60), ptSchema),
+})
+
+/** Every financial year's rules: { "2026-27": … }. */
+export const payrollRulesSettingSchema = z.record(
+  z.string().regex(/^\d{4}-\d{2}$/),
+  yearRulesSchema
+)
+
+/** The setting's starting value: the current and next financial years, both unchecked. */
+export const STARTING_PAYROLL_RULES: z.infer<typeof payrollRulesSettingSchema> =
+  {
+    "2025-26": startingRules(),
+    "2026-27": startingRules(),
+  }

@@ -5,6 +5,7 @@ import { ScrollX } from "@workspace/ui/components/scroll-x"
 import { Button } from "@workspace/ui/components/button"
 import {
   BellRingingIcon,
+  CalculatorIcon,
   BooksIcon,
   BrowserIcon,
   BuildingsIcon,
@@ -202,6 +203,12 @@ const GROUPS: { title: string; items: NavItem[] }[] = [
         icon: HandCoinsIcon,
         label: "Referrals",
         needs: ["platform.referrals.manage"],
+      },
+      {
+        href: "/admin/payroll-rules",
+        icon: CalculatorIcon,
+        label: "Payroll rules",
+        needs: ["platform.payroll.manage"],
       },
       {
         href: "/admin/feedback-form",

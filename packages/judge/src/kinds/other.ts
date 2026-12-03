@@ -39,6 +39,7 @@ export const other = {
     "library",
     "training",
     "events",
+    "payroll",
   ],
   defaults: ["coding"],
   grading: "marks",

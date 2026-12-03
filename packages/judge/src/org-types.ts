@@ -143,6 +143,12 @@ export const MODULES = {
       "The placement cell: companies and drives, eligibility by class, CGPA and backlogs, applications, rounds (a GretLab contest for the coding test), offers, recruiter exports and the placement record.",
     ready: true,
   },
+  payroll: {
+    label: "Staff payroll",
+    description:
+      "Salary structures, each staff member's pay, a month's run with PF, ESI, professional tax and TDS worked out, approved by a second person, payslips, the bank transfer file and the registers.",
+    ready: true,
+  },
   research: {
     label: "Research records",
     description:

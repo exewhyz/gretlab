@@ -2178,6 +2178,108 @@ export const accreditationPrograms = pgTable(
 )
 
 /**
+ * A salary structure (packages/judge/src/payroll.ts): named components, each an earning or a
+ * deduction, fixed or a percent of Basic, and what it counts toward.
+ */
+export const salaryStructures = pgTable(
+  "salary_structures",
+  {
+    id: id(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    components: jsonb("components").$type<Record<string, unknown>[]>().notNull().default([]),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("salary_structures_org").on(table.orgId)]
+)
+
+/**
+ * A staff member's pay: their structure and amounts, from a day; their tax regime (and, under the
+ * old one, the year's declared deductions); PAN, bank account, UAN and ESI number sealed
+ * (lib/sealed.ts, purpose "payroll").
+ */
+export const staffPay = pgTable(
+  "staff_pay",
+  {
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    structureId: uuid("structure_id")
+      .notNull()
+      .references(() => salaryStructures.id),
+    amounts: jsonb("amounts").$type<Record<string, number>>().notNull().default({}),
+    regime: text("regime").$type<"new" | "old">().notNull().default("new"),
+    declared: integer("declared").notNull().default(0),
+    gender: text("gender").notNull().default(""),
+    /** Sealed: PAN, bank account number, UAN, ESI number. The IFSC is plain. */
+    pan: text("pan"),
+    account: text("account"),
+    ifsc: text("ifsc").notNull().default(""),
+    uan: text("uan"),
+    esiNumber: text("esi_number"),
+    fromDate: text("from_date").notNull(),
+    active: boolean("active").notNull().default(true),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.orgId, table.userId] })]
+)
+
+/** A month's payroll: prepared by one person, approved (and locked) by another. */
+export const payrollRuns = pgTable(
+  "payroll_runs",
+  {
+    id: id(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    /** "2026-04". */
+    month: text("month").notNull(),
+    status: text("status").$type<"preparing" | "prepared" | "approved">().notNull().default("preparing"),
+    preparedBy: uuid("prepared_by").references(() => users.id, { onDelete: "set null" }),
+    preparedAt: timestamp("prepared_at", { withTimezone: true }),
+    approvedBy: uuid("approved_by").references(() => users.id, { onDelete: "set null" }),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    /** Gross, deductions, net and employer contributions, once prepared. */
+    totals: jsonb("totals").$type<Record<string, number>>().notNull().default({}),
+    createdAt: createdAt(),
+  },
+  (table) => [uniqueIndex("payroll_runs_month").on(table.orgId, table.month)]
+)
+
+/** One staff member's line in a month: what they earned, what was deducted, what they're paid. */
+export const payrollLines = pgTable(
+  "payroll_lines",
+  {
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => payrollRuns.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    payableDays: doublePrecision("payable_days").notNull(),
+    unpaidDays: doublePrecision("unpaid_days").notNull().default(0),
+    gross: integer("gross").notNull(),
+    deductions: integer("deductions").notNull(),
+    net: integer("net").notNull(),
+    tds: integer("tds").notNull().default(0),
+    /** Each earning, deduction and employer contribution by name, and how it was worked out. */
+    detail: jsonb("detail").$type<Record<string, unknown>>().notNull().default({}),
+    /** Hand changes kept across re-preparing: { name, type, amount, reason }. */
+    adjustments: jsonb("adjustments").$type<Record<string, unknown>[]>().notNull().default([]),
+  },
+  (table) => [
+    primaryKey({ columns: [table.runId, table.userId] }),
+    index("payroll_lines_user").on(table.userId),
+  ]
+)
+
+/**
  * A research record (packages/judge/src/research.ts): a publication, patent, funded project,
  * consultancy or PhD scholar a faculty member entered, verified by the research cell before it
  * counts. A kind's own fields are in `details` (checked by apps/web/features/research/schemas.ts).

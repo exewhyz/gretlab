@@ -50,6 +50,7 @@ export const school = {
     "hostel",
     "events",
     "finance",
+    "payroll",
   ],
   defaults: [
     "coding",

@@ -46,6 +46,7 @@ export const AUDIT_CATEGORIES: Record<string, string> = {
   placement: "Placements",
   accreditation: "Accreditation",
   research: "Research",
+  payroll: "Payroll",
   transport: "Transport",
   hostel: "Hostel",
   billing: "Plan and billing",
