@@ -55,6 +55,11 @@ export interface Viewpoint {
   /** Platform staff who may act inside any organization ("Act in organizations"). */
   platformAdmin: boolean
   orgs: Map<string, OrgStanding>
+  /**
+   * Placement rounds' contests this person may take: they're at that round of the drive, or
+   * have a result in it (to see how they did).
+   */
+  placementContests: Set<string>
 }
 
 export async function viewpoint(user: User | null): Promise<Viewpoint> {
@@ -63,6 +68,7 @@ export async function viewpoint(user: User | null): Promise<Viewpoint> {
     platformStaff: user?.role === "teacher" || user?.role === "admin",
     platformAdmin: (await orgReach(user)) === "act",
     orgs: new Map(),
+    placementContests: new Set(),
   }
   if (!user) return vp
   const db = getDb()
@@ -72,7 +78,7 @@ export async function viewpoint(user: User | null): Promise<Viewpoint> {
     .where(eq(orgMembers.userId, user.id))
   if (memberships.length === 0) return vp
   const orgIds = memberships.map((m) => m.orgId)
-  const [grants, groups, mine] = await Promise.all([
+  const [grants, groups, mine, rounds] = await Promise.all([
     db
       .select({
         orgId: roleAssignments.orgId,
@@ -100,7 +106,16 @@ export async function viewpoint(user: User | null): Promise<Viewpoint> {
       .select({ groupId: groupMembers.groupId })
       .from(groupMembers)
       .where(eq(groupMembers.userId, user.id)),
+    db.execute<{ id: string }>(sql.sql`
+      select c.id from placement_applications a
+      join placement_drives d on d.id = a.drive_id
+      join contests c on c.placement_drive_id = d.id
+      where a.org_id = any(${sql.sql.param(orgIds)}::uuid[])
+        and a.student_id = ${user.id}
+        and ((a.status = 'in_process' and d.rounds -> a.round ->> 'id' = c.placement_round_id)
+          or a.results ? c.placement_round_id)`),
   ])
+  vp.placementContests = new Set(rounds.map((r) => r.id))
   const parentOf = new Map(groups.map((g) => [g.id, g.parentId]))
   const chainOf = (id: string) => ancestry(id, (x) => parentOf.get(x))
   for (const m of memberships) {
@@ -135,7 +150,13 @@ export type Access = "manage" | "take" | "none"
  */
 export function accessTo(
   vp: Viewpoint,
-  content: { orgId: string | null; audience: Audience },
+  content: {
+    orgId: string | null
+    audience: Audience
+    /** A placement round's contest: only that round's applicants take part. */
+    id?: string
+    placementDriveId?: string | null
+  },
   permission: Permission
 ): Access {
   if (content.orgId === null) return vp.platformStaff ? "manage" : "take"
@@ -147,6 +168,8 @@ export function accessTo(
   ) {
     return "manage"
   }
+  if (content.placementDriveId)
+    return content.id && vp.placementContests.has(content.id) ? "take" : "none"
   return inAudience(standing.groupIds, content.audience, standing.chainOf)
     ? "take"
     : "none"

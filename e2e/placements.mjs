@@ -35,7 +35,7 @@ const cleanup = () => {
 }
 cleanup()
 psql(`insert into users(email,name,role) values ('admin@example.com','Admin','admin') on conflict (email) do nothing`)
-const people = ["plc-o", "plc-po", "plc-t", "plc-s1", "plc-s2"]
+const people = ["plc-o", "plc-po", "plc-t", "plc-s1", "plc-s2", "plc-s3"]
 for (const h of people) psql(`insert into users(email,name,role,handle) values ('${h}@example.com','${h} Name','student','${h}')`)
 const uid = (h) => psql(`select id from users where email='${h}@example.com'`)
 const session = (email) => encode({ token: { email }, secret: SECRET })
@@ -52,7 +52,7 @@ await admin("/admin/organizations", { body: { name: "Plc Co", slug: "plc-co", ty
 const O = "/orgs/plc-college", P = `${O}/placements`
 const orgId = psql(`select id from organizations where slug='plc-college'`)
 const [owner, officer, teacher] = await Promise.all(people.slice(0, 3).map((h) => client(`${h}@example.com`)))
-for (const h of ["plc-po", "plc-t", "plc-s1", "plc-s2"]) psql(`insert into org_members(org_id,user_id,status,joined_via) values ('${orgId}','${uid(h)}','active','created')`)
+for (const h of ["plc-po", "plc-t", "plc-s1", "plc-s2", "plc-s3"]) psql(`insert into org_members(org_id,user_id,status,joined_via) values ('${orgId}','${uid(h)}','active','created')`)
 const cse = (await owner(`${O}/groups`, { body: { name: "CSE" } })).json
 const mech = (await owner(`${O}/groups`, { body: { name: "MECH" } })).json
 const otherOrgGroup = (await owner("/orgs/plc-co/groups", { body: { name: "Elsewhere" } })).json
@@ -203,6 +203,7 @@ try {
     await p.getByText("Gamma Tech").waitFor({ timeout: 15000 })
     check("a company is added from the page", psql(`select count(*) from placement_companies where org_id='${orgId}' and name='Gamma Tech'`) === "1")
     await p.goto(`${BASE}${O}/manage/placements/drives/${drive.id}`)
+    await p.getByRole("tab", { name: "Details" }).click()
     await p.getByTestId("drive-round").first().waitFor({ timeout: 30000 })
     await p.getByLabel("Location (optional)").fill("Bengaluru")
     await p.getByRole("button", { name: "Save", exact: true }).click()
@@ -211,8 +212,10 @@ try {
     await p.screenshot({ path: SHOTS + "placements-drive.png", fullPage: true })
     const phone = await open("plc-po@example.com", 390)
     await phone.goto(`${BASE}${O}/manage/placements/drives/${drive.id}`)
+    await phone.getByRole("tab", { name: "Details" }).click()
     await phone.getByTestId("drive-round").first().waitFor({ timeout: 30000 })
-    check("the drive page on a phone, without sideways scrolling", await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1))
+    const wide = await phone.evaluate(() => [...document.querySelectorAll("body *")].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1).slice(0, 6).map((e) => `${e.tagName}.${String(e.className).slice(0, 80)} ${Math.round(e.getBoundingClientRect().right)}`))
+    check("the drive page on a phone, without sideways scrolling", await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), wide.join(" | "))
     await phone.screenshot({ path: SHOTS + "placements-drive-phone.png", fullPage: true })
     const sp = await open("plc-s1@example.com", 1440)
     await sp.goto(`${BASE}${O}/placements`)
@@ -240,6 +243,96 @@ try {
     check("no page errors", errors.length === 0, errors.join(" | "))
   } finally {
     await browser.close()
+  }
+
+  // ---------- rounds: a coding test, a cut-off, an interview from a list, offers
+  const s3 = await client("plc-s3@example.com")
+  psql(`insert into group_members(group_id,user_id) values ('${cse.id}','${uid("plc-s3")}')`)
+  const rd = (await officer(`${P}/drives`, { body: driveBody({ title: "Platform team", ctc: 14, passingYear: null, minCgpa: null, maxBacklogs: null, rounds: [{ name: "Coding round", kind: "contest" }, { name: "Interview", kind: "recorded" }] }) })).json
+  await officer(`${P}/drives/${rd.id}/status`, { body: { status: "open" } })
+  const [r0, r1] = rd.rounds.map((r) => r.id)
+  for (const c of [s1, s2, s3]) await c(`${P}/drives/${rd.id}/application`, { method: "POST" })
+  const A = `${P}/drives/${rd.id}`
+  check("the office lists the applicants, all at the first round", (await officer(`${A}/applicants`)).json?.rounds?.[0]?.at === 3)
+  check("a teacher can't see them", (await teacher(`${A}/applicants`)).status === 403)
+  check("a student can't move anyone on", (await s1(`${A}/applicants/outcome`, { body: { studentIds: [uid("plc-s1")], action: "advance", roundId: r0 } })).status === 403)
+  check("a recorded round has no contest", (await officer(`${A}/rounds/${r1}/contest`, { body: { startsAt: day(-1), minutes: 60 } })).json?.error?.code === "not_a_contest_round")
+  check("a cut-off needs the round's contest first", (await officer(`${A}/rounds/${r0}/cutoff`, { body: { minScore: 50, top: null } })).json?.error?.code === "no_contest")
+  const test = (await officer(`${A}/rounds/${r0}/contest`, { body: { startsAt: new Date(Date.now() + 3_600_000).toISOString(), minutes: 60 } })).json
+  check("the office makes the round's contest, a draft tied to the drive", Boolean(test?.slug) && psql(`select published||'/'||placement_round_id from contests where id='${test.id}'`) === `false/${r0}`, JSON.stringify(test))
+  check("…once", (await officer(`${A}/rounds/${r0}/contest`, { body: { startsAt: day(1), minutes: 60 } })).json?.error?.code === "has_contest")
+  check("a cut-off waits for the contest to end", (await officer(`${A}/rounds/${r0}/cutoff`, { body: { minScore: 50, top: null } })).json?.error?.code === "not_ended")
+  // The office publishes it with a problem; it's run (ended) with two scores on its board.
+  const problemId = psql(`select id from problems where published and org_id is null limit 1`)
+  psql(`insert into contest_problems(contest_id,problem_id,label,position) values ('${test.id}','${problemId}','A',0)`)
+  psql(`update contests set published=true, starts_at=now()-interval '2 hours', ends_at=now()-interval '1 hour' where id='${test.id}'`)
+  for (const h of ["plc-s1", "plc-s2"]) psql(`insert into contest_participants(contest_id,user_id) values ('${test.id}','${uid(h)}')`)
+  for (const [h, score] of [["plc-s1", 100], ["plc-s2", 40]]) psql(`insert into submissions(user_id,problem_id,contest_id,kind,language,entry,files,time_limit_ms,memory_limit_mb,status,verdict,score,created_at) values ('${uid(h)}','${problemId}','${test.id}','submit','python','main.py','[]',1000,256,'done','${score === 100 ? "AC" : "WA"}',${score},now()-interval '90 minutes')`)
+  check("applicants at the round can open its contest", (await s1(`/contests/${test.slug}/leaderboard`)).status === 200 && (await s3(`/contests/${test.slug}/leaderboard`)).status === 200)
+  check("…a member who didn't apply can't", (await teacher(`/contests/${test.slug}/leaderboard`)).status === 404)
+  const cut = (await officer(`${A}/rounds/${r0}/cutoff`, { body: { minScore: 50, top: null } })).json
+  check("the cut-off moves on those at or above it, and not those below or absent", cut?.through === 1 && cut.notThrough === 2, JSON.stringify(cut))
+  check("…each keeping their score", psql(`select status||'/'||round||'/'||(results->'${r0}'->>'score') from placement_applications where drive_id='${rd.id}' and student_id='${uid("plc-s1")}'`) === "in_process/1/100" && psql(`select status||'/'||(results->'${r0}'->>'score') from placement_applications where drive_id='${rd.id}' and student_id='${uid("plc-s2")}'`) === "not_selected/40")
+  check("…and the cut-off is kept on the round", (await officer(`${A}/applicants`)).json?.rounds?.[0]?.minScore === 50)
+  check("those through and those not are told", psql(`select count(*) from notifications where kind='placement' and title like '%through to Interview%' and user_id='${uid("plc-s1")}'`) === "1" && psql(`select count(*) from notifications where kind='placement' and title like '%not shortlisted%' and user_id='${uid("plc-s3")}'`) === "1")
+  check("someone not shortlisted can still see the test they took", (await s2(`/contests/${test.slug}/leaderboard`)).status === 200)
+  check("the student sees where they are", (await mine(s1))?.drives?.find((d) => d.id === rd.id)?.application?.roundName === "Interview")
+  check("an interview list naming someone who isn't at the round is refused whole", (await officer(`${A}/rounds/${r1}/import`, { body: { text: "plc-s1@example.com\nplc-s2@example.com", others: "reject" } })).json?.error?.code === "unknown_applicants" && psql(`select status from placement_applications where drive_id='${rd.id}' and student_id='${uid("plc-s1")}'`) === "in_process")
+  const iv = (await officer(`${A}/rounds/${r1}/import`, { body: { text: "Email\n\"PLC-S1@example.com\"", others: "reject" } })).json
+  check("who cleared the interview comes from a list; the last round selects them", iv?.cleared === 1 && psql(`select status from placement_applications where drive_id='${rd.id}' and student_id='${uid("plc-s1")}'`) === "selected", JSON.stringify(iv))
+  check("offers go only to the selected", (await officer(`${A}/offers`, { body: { studentIds: [uid("plc-s1"), uid("plc-s2")], offeredOn: new Date().toISOString().slice(0, 10) } })).json?.offered === 1)
+  check("…at the drive's package", psql(`select offer_ctc from placement_applications where drive_id='${rd.id}' and student_id='${uid("plc-s1")}'`) === "14")
+  check("the student is told and sees the offer", psql(`select count(*) from notifications where kind='placement' and title like '%made you an offer%' and user_id='${uid("plc-s1")}'`) === "1" && (await mine(s1))?.drives?.find((d) => d.id === rd.id)?.application?.status === "offered")
+  check("only the student answers their own offer", (await s2(`${A}/application`, { method: "PUT", body: { decision: "accept" } })).json?.error?.code === "no_offer")
+  check("they accept it", (await s1(`${A}/application`, { method: "PUT", body: { decision: "accept" } })).json?.status === "accepted")
+  check("…once", (await s1(`${A}/application`, { method: "PUT", body: { decision: "decline" } })).json?.error?.code === "no_offer")
+  const placedMe = await mine(s1)
+  check("placed, under the one-offer policy only dream drives are open to them", placedMe?.standing?.bestOfferCtc === 14 && placedMe.drives.find((d) => d.id === fresh.id)?.reasons?.some((r) => r.includes("You're placed")), JSON.stringify(placedMe?.drives?.find((d) => d.id === fresh.id)?.reasons))
+  const dream = (await officer(`${P}/drives`, { body: driveBody({ title: "Research lab", ctc: 30, passingYear: null, minCgpa: null, maxBacklogs: null, rounds: [] }) })).json
+  await officer(`${P}/drives/${dream.id}/status`, { body: { status: "open" } })
+  check("…and a dream drive is", (await mine(s1))?.drives?.find((d) => d.id === dream.id)?.eligible === true)
+  await s3(`${P}/drives/${dream.id}/application`, { method: "POST" })
+  check("on a drive without rounds the office selects directly", (await officer(`${P}/drives/${dream.id}/applicants/outcome`, { body: { studentIds: [uid("plc-s3")], action: "advance", roundId: null } })).json?.moved === 1 && psql(`select status from placement_applications where drive_id='${dream.id}' and student_id='${uid("plc-s3")}'`) === "selected")
+  await officer(`${P}/drives/${dream.id}/offers`, { body: { studentIds: [uid("plc-s3")], ctc: 32, offeredOn: "2026-12-01" } })
+  check("the office records a student's answer for them", (await officer(`${P}/drives/${dream.id}/applicants/${uid("plc-s3")}/decision`, { body: { decision: "decline" } })).json?.status === "declined")
+  check("rounds and offers are in the activity log", Number(psql(`select count(*) from audit_log where org_id='${orgId}' and action in ('placement.round','placement.offer')`)) >= 6)
+
+  // ---------- the applicants' page
+  const browser2 = await chromium.launch()
+  try {
+    const ctx2 = await browser2.newContext({ viewport: { width: 1440, height: 900 } })
+    await ctx2.addCookies([{ name: "next-auth.session-token", value: await session("plc-po@example.com"), url: BASE }])
+    const op = await ctx2.newPage()
+    const errs = []
+    op.on("pageerror", (e) => errs.push(e.message.slice(0, 200)))
+    await op.goto(`${BASE}${O}/manage/placements/drives/${rd.id}`)
+    await op.getByTestId("applicant").first().waitFor({ timeout: 30000 })
+    check("the drive opens on its applicants, with each round", (await op.getByTestId("applicant-round").count()) === 2 && (await op.getByTestId("applicant").count()) === 3)
+    check("…their scores and the offer", await op.getByText("Cleared · 100").first().isVisible() && await op.getByText("₹14.0 LPA").first().isVisible())
+    await op.screenshot({ path: SHOTS + "placements-applicants.png", fullPage: true })
+    const quick = (await officer(`${P}/drives`, { body: driveBody({ title: "Walk-in", ctc: 5, passingYear: null, minCgpa: null, maxBacklogs: null, rounds: [] }) })).json
+    await officer(`${P}/drives/${quick.id}/status`, { body: { status: "open" } })
+    await s2(`${P}/drives/${quick.id}/application`, { method: "POST" })
+    await op.goto(`${BASE}${O}/manage/placements/drives/${quick.id}`)
+    await op.getByRole("checkbox", { name: "Choose plc-s2 Name" }).click()
+    await op.getByTestId("picked-bar").getByRole("button", { name: "Move on" }).click()
+    await op.getByText("Selected", { exact: true }).last().waitFor({ timeout: 15000 })
+    check("the office chooses an applicant and moves them on from the page", psql(`select status from placement_applications where drive_id='${quick.id}' and student_id='${uid("plc-s2")}'`) === "selected")
+    await op.goto(`${BASE}${O}/manage/placements/drives/${dream.id}`)
+    await op.getByTestId("applicant").first().waitFor({ timeout: 30000 })
+    await op.getByRole("tab", { name: "Details" }).click()
+    await op.getByTestId("drive-round").waitFor({ state: "detached", timeout: 2000 }).catch(() => {})
+    check("its details are a tab away", await op.getByLabel("Title").isVisible())
+    const ph = await (await browser2.newContext({ viewport: { width: 390, height: 900 } })).newPage()
+    await ph.context().addCookies([{ name: "next-auth.session-token", value: await session("plc-po@example.com"), url: BASE }])
+    await ph.goto(`${BASE}${O}/manage/placements/drives/${rd.id}`)
+    await ph.getByTestId("applicant").first().waitFor({ timeout: 30000 })
+    const wide2 = await ph.evaluate(() => [...document.querySelectorAll("body *")].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1).slice(0, 6).map((e) => `${e.tagName}.${String(e.className).slice(0, 80)} ${Math.round(e.getBoundingClientRect().right)}`))
+    check("the applicants on a phone, without sideways scrolling", await ph.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), wide2.join(" | "))
+    await ph.screenshot({ path: SHOTS + "placements-applicants-phone.png", fullPage: true })
+    check("no page errors on the applicants' page", errs.length === 0, errs.join(" | "))
+  } finally {
+    await browser2.close()
   }
 } finally {
   cleanup()

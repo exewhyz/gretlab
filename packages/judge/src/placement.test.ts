@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 
 import {
+  readClearedList,
   placementNext,
   cutoff,
   driveEligibility,
@@ -223,4 +224,14 @@ test("settings read with defaults, and packages in lakh", () => {
   )
   assert.equal(lakh(12), "₹12.0 LPA")
   assert.equal(lakh(4.25), "₹4.25 LPA")
+})
+
+test("a pasted list of who cleared a round: admission numbers or emails, one or more a line", () => {
+  assert.deepEqual(
+    readClearedList("Admission no\nADM001, adm002\n\n  priya@college.edu\nADM001"),
+    { keys: ["adm001", "adm002", "priya@college.edu"], header: true }
+  )
+  assert.deepEqual(readClearedList(""), { keys: [], header: false })
+  // A spreadsheet's column with its quotes and tabs.
+  assert.deepEqual(readClearedList('"ADM9"\t\r\n"ADM10"'), { keys: ["adm9", "adm10"], header: false })
 })

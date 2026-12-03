@@ -146,6 +146,15 @@ function DriveCard({ slug, drive: d }: { slug: string; drive: Drive }) {
     onSuccess: done,
     meta: { success: "Application withdrawn." },
   })
+  const answer = useMutation({
+    mutationFn: (decision: "accept" | "decline") =>
+      api(`/orgs/${slug}/placements/drives/${d.id}/application`, {
+        method: "PUT",
+        body: { decision },
+      }),
+    onSuccess: done,
+    meta: { success: "Answer recorded." },
+  })
   const a = d.application
   return (
     <Card>
@@ -195,6 +204,27 @@ function DriveCard({ slug, drive: d }: { slug: string; drive: Drive }) {
               <span className="text-body-sm text-body">
                 Offer: {lakh(a.offerCtc)}
               </span>
+            )}
+            {a.status === "offered" && (
+              <>
+                <Button
+                  size="sm"
+                  disabled={answer.isPending}
+                  onClick={() => answer.mutate("accept")}
+                >
+                  Accept offer
+                </Button>
+                <ConfirmButton
+                  size="sm"
+                  variant="ghost"
+                  title={`Decline ${d.company}'s offer?`}
+                  description="The placement office is told. This can't be undone."
+                  confirmLabel="Decline offer"
+                  onConfirm={() => answer.mutate("decline")}
+                >
+                  Decline
+                </ConfirmButton>
+              </>
             )}
             {a.canWithdraw && (
               <ConfirmButton

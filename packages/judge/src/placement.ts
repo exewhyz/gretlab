@@ -207,3 +207,37 @@ export function placementFigures(
       : null,
   }
 }
+
+/**
+ * Who cleared a recorded round, pasted or from a CSV: admission numbers or emails, any number
+ * to a line, split by commas, tabs or spaces; quotes dropped, compared in lower case, each once.
+ * A first line that names its column ("admission no", "email") is a header and skipped.
+ */
+export function readClearedList(text: string) {
+  const lines = text.split(/\r?\n/)
+  const header = /^\s*"?(admission|adm\.?|email|e-mail|roll)\b/i.test(
+    lines.find((l) => l.trim() !== "") ?? ""
+  )
+  const seen = new Set<string>()
+  const keys: string[] = []
+  let first = true
+  for (const line of lines) {
+    if (line.trim() === "") continue
+    if (first && header) {
+      first = false
+      continue
+    }
+    first = false
+    for (const raw of line.split(/[,\t;]+|\s+/)) {
+      const key = raw
+        .replace(/^["']+|["']+$/g, "")
+        .trim()
+        .toLowerCase()
+      if (key && !seen.has(key)) {
+        seen.add(key)
+        keys.push(key)
+      }
+    }
+  }
+  return { keys, header }
+}

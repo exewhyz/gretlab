@@ -90,3 +90,52 @@ export const classPassingYearSchema = z.object({
   groupId: z.uuid(),
   passingYear: z.number().int().min(2000).max(2100),
 })
+
+/** The office moves applicants on from a round, or turns them down. */
+export const outcomeSchema = z.object({
+  studentIds: z.array(z.uuid()).min(1).max(5000),
+  action: z.enum(["advance", "reject"]),
+  /** The round they're at; none on a drive without rounds or for the selected. */
+  roundId: z.string().trim().max(40).nullable().default(null),
+})
+
+/** A contest for a contest round: when it starts and how long it runs. */
+export const roundContestSchema = z.object({
+  startsAt: z.iso.datetime({ offset: true }),
+  minutes: z
+    .number()
+    .int()
+    .min(10)
+    .max(24 * 60),
+})
+
+/** A contest round's cut-off: a minimum score and/or the top N. */
+export const cutoffSchema = z
+  .object({
+    minScore: z.number().min(0).max(1_000_000).nullable(),
+    top: z.number().int().min(1).max(100_000).nullable(),
+  })
+  .refine((c) => c.minScore !== null || c.top !== null, {
+    message: "Set a minimum score, a number to take, or both.",
+  })
+
+/** Who cleared a recorded round, pasted or from a CSV. */
+export const clearedListSchema = z.object({
+  text: z.string().max(500_000),
+  /** What happens to the round's other applicants: turned down, or left at the round. */
+  others: z.enum(["reject", "keep"]),
+})
+
+/** Offers to students the last round selected. */
+export const offerSchema = z.object({
+  studentIds: z.array(z.uuid()).min(1).max(5000),
+  /** Lakh a year, for a full-time drive; none: the drive's. An internship's offer has none. */
+  ctc: z.number().min(0).max(10_000_000).nullable().default(null),
+  offeredOn: z.iso.date(),
+  note: z.string().trim().max(500).default(""),
+})
+
+/** A student (or the office for them) accepts or declines an offer. */
+export const decisionSchema = z.object({
+  decision: z.enum(["accept", "decline"]),
+})
