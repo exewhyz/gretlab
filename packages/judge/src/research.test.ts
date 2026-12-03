@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 
 import {
-  financialYear,
+  financialYearOf,
   fromCrossref,
   fromOpenAlex,
   normalizeDoi,
@@ -31,10 +31,10 @@ test("a DOI however it's pasted: the bare, lower-case 10.x/y form", () => {
 })
 
 test("financial years run April to March", () => {
-  assert.equal(financialYear("2025-04-01"), "2025-26")
-  assert.equal(financialYear("2026-03-31"), "2025-26")
-  assert.equal(financialYear("2026-12-03"), "2026-27")
-  assert.equal(financialYear("2000-01-15"), "1999-00")
+  assert.equal(financialYearOf("2025-04-01"), "2025-26")
+  assert.equal(financialYearOf("2026-03-31"), "2025-26")
+  assert.equal(financialYearOf("2026-12-03"), "2026-27")
+  assert.equal(financialYearOf("2000-01-15"), "1999-00")
 })
 
 test("the previous completed financial years, oldest first", () => {

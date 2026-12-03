@@ -60,7 +60,7 @@ export function normalizeDoi(input: string) {
 }
 
 /** The Indian financial year (April to March) a day falls in: "2025-26". */
-export function financialYear(day: string) {
+export function financialYearOf(day: string) {
   const [y, m] = day.split("-").map(Number) as [number, number]
   const start = m >= 4 ? y : y - 1
   return `${start}-${String((start + 1) % 100).padStart(2, "0")}`
@@ -68,7 +68,7 @@ export function financialYear(day: string) {
 
 /** The last `count` completed financial years before the one `today` is in, oldest first. */
 export function previousFinancialYears(today: string, count: number) {
-  const current = Number(financialYear(today).slice(0, 4))
+  const current = Number(financialYearOf(today).slice(0, 4))
   return Array.from({ length: count }, (_, i) => {
     const start = current - count + i
     return `${start}-${String((start + 1) % 100).padStart(2, "0")}`
