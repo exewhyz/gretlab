@@ -44,7 +44,7 @@ pnpm --dir $ROOT --filter @workspace/db test:pipelining || exit 1
 
 # LTI_ALLOW_HTTP reaches the build too: the LMS picker's form-action is set there (next.config.ts).
 cd $ROOT/apps/web && LTI_ALLOW_HTTP=true pnpm exec next build >/dev/null || exit 1
-NEXTAUTH_URL=http://localhost:3100 NEXTAUTH_SECRET=e2e-only-secret GOOGLE_CLIENT_ID=fake GOOGLE_CLIENT_SECRET=fake ADMIN_EMAILS=admin@example.com PROXY_SECRET=e2e-proxy-secret-0123456789 GITHUB_LOOKUP=off LTI_ALLOW_HTTP=true SSO_ALLOW_HTTP=true SSO_DNS_SERVER=127.0.0.1:3195 RESEND_API_KEY=e2e RESEND_API_URL=http://127.0.0.1:3198 MAIL_FROM='Gretlab <no-reply@example.com>' CRON_SECRET=e2e-cron-secret-0123456789 WEBHOOKS_ALLOW_LOCAL=true JUDGES_PROVIDER=fake JUDGES_LATEST_VERSION=e2e-latest RAZORPAY_KEY_ID=rzp_test_e2e RAZORPAY_KEY_SECRET=e2e-razorpay-secret RAZORPAY_WEBHOOK_SECRET=e2e-razorpay-webhook RAZORPAY_API_URL=http://127.0.0.1:3197 TWILIO_ACCOUNT_SID=ACe2e TWILIO_AUTH_TOKEN=e2e-twilio-token TWILIO_SMS_FROM=+15005550006 TWILIO_WHATSAPP_FROM=whatsapp:+14155238886 TWILIO_API_URL=http://127.0.0.1:3194 pnpm exec next start -p 3100 > $LOGS/web.log 2>&1 &
+NEXTAUTH_URL=http://localhost:3100 NEXTAUTH_SECRET=e2e-only-secret GOOGLE_CLIENT_ID=fake GOOGLE_CLIENT_SECRET=fake ADMIN_EMAILS=admin@example.com PROXY_SECRET=e2e-proxy-secret-0123456789 GITHUB_LOOKUP=off LTI_ALLOW_HTTP=true SSO_ALLOW_HTTP=true SSO_DNS_SERVER=127.0.0.1:3195 RESEND_API_KEY=e2e RESEND_API_URL=http://127.0.0.1:3198 MAIL_FROM='Gretlab <no-reply@example.com>' CRON_SECRET=e2e-cron-secret-0123456789 WEBHOOKS_ALLOW_LOCAL=true JUDGES_PROVIDER=fake JUDGES_LATEST_VERSION=e2e-latest RAZORPAY_KEY_ID=rzp_test_e2e RAZORPAY_KEY_SECRET=e2e-razorpay-secret RAZORPAY_WEBHOOK_SECRET=e2e-razorpay-webhook RAZORPAY_API_URL=http://127.0.0.1:3197 TWILIO_ACCOUNT_SID=ACe2e TWILIO_AUTH_TOKEN=e2e-twilio-token TWILIO_SMS_FROM=+15005550006 TWILIO_WHATSAPP_FROM=whatsapp:+14155238886 TWILIO_API_URL=http://127.0.0.1:3194 OPENALEX_API_URL=http://127.0.0.1:3193 CROSSREF_API_URL=http://127.0.0.1:3192 pnpm exec next start -p 3100 > $LOGS/web.log 2>&1 &
 for i in {1..20}; do curl -s -o /dev/null localhost:3100/privacy && break; sleep 1; done
 cd $ROOT/apps/runner
 # The judge logs in as its own limited role (migration 0081), as on production, so every suite
@@ -135,6 +135,7 @@ suite university http://localhost:3100
 suite messaging http://localhost:3100
 suite placements http://localhost:3100
 suite accreditation http://localhost:3100
+suite research http://localhost:3100
 suite rate-limits http://localhost:3100
 suite csp http://localhost:3100
 suite links http://localhost:3100

@@ -111,6 +111,7 @@ export const ROLE_TEMPLATES: Record<OrgType, RoleTemplate[]> = {
     t("accountant", "Accountant", "organization", "Fees: plans, collecting at the counter, concessions, receipts and fee reports.", ["fees.manage", "students.view"]),
     t("placement_officer", "Placement officer", "organization", "The placement cell: companies, drives, rounds (with their coding contests), offers, exports and the placement record.", ["placement.manage", "contests.manage", "students.view"]),
     t("iqac_coordinator", "IQAC coordinator", "organization", "NIRF and NAAC data: programs and intakes, the tables and the downloads.", ["accreditation.manage", "students.view", "reports.view"]),
+    t("research_coordinator", "Research coordinator", "organization", "The research cell: verifies faculty's publications, patents, projects, consultancy and PhD scholars.", ["research.manage", "accreditation.view"]),
     t("hostel_warden", "Hostel warden", "organization", "Hostel rooms, allotments and boarders' leave.", ["hostel.manage", "students.view", "leave.students"]),
   ],
   university: [
@@ -134,6 +135,7 @@ export const ROLE_TEMPLATES: Record<OrgType, RoleTemplate[]> = {
     t("accountant", "Accountant", "organization", "Fees: plans, collecting at the counter, concessions, receipts and fee reports.", ["fees.manage", "students.view"]),
     t("placement_officer", "Placement officer", "organization", "The placement cell: companies, drives, rounds (with their coding contests), offers, exports and the placement record.", ["placement.manage", "contests.manage", "students.view"]),
     t("iqac_coordinator", "IQAC coordinator", "organization", "NIRF and NAAC data: programs and intakes, the tables and the downloads.", ["accreditation.manage", "students.view", "reports.view"]),
+    t("research_coordinator", "Research coordinator", "organization", "The research cell: verifies faculty's publications, patents, projects, consultancy and PhD scholars.", ["research.manage", "accreditation.view"]),
   ],
   coaching: [
     t("center_head", "Center head", "organization", "Runs the institute: batches, faculty, tests, admissions and reports. Not settings or roles.", LEADERSHIP),

@@ -2177,6 +2177,71 @@ export const accreditationPrograms = pgTable(
   (table) => [index("accreditation_programs_org").on(table.orgId)]
 )
 
+/**
+ * A research record (packages/judge/src/research.ts): a publication, patent, funded project,
+ * consultancy or PhD scholar a faculty member entered, verified by the research cell before it
+ * counts. A kind's own fields are in `details` (checked by apps/web/features/research/schemas.ts).
+ */
+export const researchOutputs = pgTable(
+  "research_outputs",
+  {
+    id: id(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    kind: text("kind")
+      .$type<"journal" | "conference" | "book" | "chapter" | "patent" | "project" | "consultancy" | "phd">()
+      .notNull(),
+    title: text("title").notNull(),
+    year: integer("year"),
+    /** Bare and lower case (normalizeDoi); one record per DOI per organization. */
+    doi: text("doi"),
+    venue: text("venue").notNull().default(""),
+    issn: text("issn").notNull().default(""),
+    isbn: text("isbn").notNull().default(""),
+    /** scopus, wos, ugc_care. */
+    indexed: jsonb("indexed").$type<string[]>().notNull().default([]),
+    /** Authors as published, in-house or not (the in-house ones are in research_authors too). */
+    authors: jsonb("authors").$type<string[]>().notNull().default([]),
+    citations: integer("citations"),
+    citationsAt: timestamp("citations_at", { withTimezone: true }),
+    /** A kind's own fields: a patent's status, a project's agency and money by financial year… */
+    details: jsonb("details").$type<Record<string, unknown>>().notNull().default({}),
+    evidence: text("evidence").notNull().default(""),
+    status: text("status").$type<"submitted" | "verified" | "returned">().notNull().default("submitted"),
+    note: text("note").notNull().default(""),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    verifiedBy: uuid("verified_by").references(() => users.id, { onDelete: "set null" }),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("research_outputs_org").on(table.orgId, table.status, table.kind),
+    uniqueIndex("research_outputs_doi")
+      .on(table.orgId, table.doi)
+      .where(sql`${table.doi} is not null`),
+  ]
+)
+
+/** The organization's own people on a research record (author, inventor, PI, guide), in order. */
+export const researchAuthors = pgTable(
+  "research_authors",
+  {
+    outputId: uuid("output_id")
+      .notNull()
+      .references(() => researchOutputs.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    position: integer("position").notNull().default(0),
+  },
+  (table) => [
+    primaryKey({ columns: [table.outputId, table.userId] }),
+    index("research_authors_user").on(table.userId),
+  ]
+)
+
 /** A program's sanctioned intake in one academic year. */
 export const programIntakes = pgTable(
   "program_intakes",

@@ -416,6 +416,16 @@ export const ORG_NAV: NavItem[] = [
     wholeOrg: true,
   },
   {
+    // A teacher's own publications, patents, projects and scholars.
+    key: "my-research",
+    label: "My research",
+    path: "/research/mine",
+    group: "Academics",
+    anyOf: ["teaching.log"],
+    orgTypes: ["college", "university"],
+    module: "research",
+  },
+  {
     key: "accreditation",
     label: "NIRF and NAAC",
     path: "/accreditation",

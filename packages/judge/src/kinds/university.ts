@@ -56,6 +56,7 @@ export const university = {
     "finance",
     "placement",
     "accreditation",
+    "research",
     "affiliation",
   ],
   defaults: [

@@ -133,6 +133,12 @@ export const PERMISSIONS = {
       "Companies, drives, rounds, offers, recruiter exports and the placement record (Placements module). Grant this, or the finer actions under it.",
     module: "Placements",
   },
+  "research.manage": {
+    label: "Run research records",
+    description:
+      "Verify faculty's publications, patents, projects, consultancy and PhD scholars, and read them all (Research module). Grant this, or the finer actions under it.",
+    module: "Research",
+  },
   "accreditation.manage": {
     label: "Run accreditation and rankings",
     description:
@@ -574,6 +580,19 @@ export const PERMISSIONS = {
     description: "Drives, applicants and the placement record, read only. Organization-wide.",
     module: "Placements",
     parent: "placement.manage",
+  },
+  "research.verify": {
+    label: "Verify research records",
+    description:
+      "Verify or return any record, edit it, and refresh citation counts. Organization-wide.",
+    module: "Research",
+    parent: "research.manage",
+  },
+  "research.view": {
+    label: "See research records",
+    description: "Every faculty member's records and the figures, read only. Organization-wide.",
+    module: "Research",
+    parent: "research.manage",
   },
   "accreditation.view": {
     label: "See the NIRF and NAAC data",
