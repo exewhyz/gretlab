@@ -16,7 +16,7 @@ import {
 } from "@workspace/ui/components/dialog"
 import { Progress } from "@workspace/ui/components/progress"
 
-import { Field, TextInput } from "@/components/form"
+import { Field, SelectInput, TextInput } from "@/components/form"
 import { Loading, PageTitle } from "@/features/admin/components/shell"
 import { api } from "@/lib/api/client"
 import { formatDate, formatDay } from "@/lib/format"
@@ -24,7 +24,11 @@ import { orgPages } from "@/lib/paths"
 import type { ApiResult } from "@/lib/api/types"
 import { toast } from "@/lib/toast"
 import type { memberProfile } from "@/features/profile/server"
-import { memberProfileSchema } from "@/features/profile/schemas"
+import {
+  EMPLOYMENT,
+  QUALIFICATION,
+  memberProfileSchema,
+} from "@/features/profile/schemas"
 
 type Profile = ApiResult<typeof memberProfile>
 
@@ -123,6 +127,14 @@ export function MemberProfile({ slug, id }: { slug: string; id: string }) {
                 <Fact label="Joined the staff">
                   {p.details.joinedOn && formatDay(p.details.joinedOn)}
                 </Fact>
+                <Fact label="Highest qualification">
+                  {QUALIFICATION[p.details.qualification]}
+                </Fact>
+                <Fact label="Experience before joining">
+                  {p.details.priorYears &&
+                    `${p.details.priorYears} ${p.details.priorYears === "1" ? "year" : "years"}`}
+                </Fact>
+                <Fact label="Terms">{EMPLOYMENT[p.details.employment]}</Fact>
                 {p.details.phone && (
                   <Fact label="Work phone">{p.details.phone}</Fact>
                 )}
@@ -381,6 +393,9 @@ function EditDetails({
     employeeId: profile.details.employeeId,
     joinedOn: profile.details.joinedOn,
     phone: profile.details.phone,
+    qualification: profile.details.qualification,
+    priorYears: profile.details.priorYears,
+    employment: profile.details.employment,
   })
   const [error, setError] = useState<string | null>(null)
   const save = useMutation({
@@ -449,6 +464,47 @@ function EditDetails({
                 : "Set by the office.",
             })}
             {field("joinedOn", "Joined the staff", { type: "date" })}
+          </div>
+          <div className="grid gap-3 min-[560px]:grid-cols-3">
+            <Field label="Highest qualification">
+              <SelectInput
+                value={form.qualification}
+                onChange={(e) =>
+                  setForm((f) => ({
+                    ...f,
+                    qualification: e.target.value as typeof f.qualification,
+                  }))
+                }
+              >
+                <option value="">Not given</option>
+                {Object.entries(QUALIFICATION).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </SelectInput>
+            </Field>
+            {field("priorYears", "Years' experience before", {
+              type: "number",
+            })}
+            <Field label="Terms">
+              <SelectInput
+                value={form.employment}
+                onChange={(e) =>
+                  setForm((f) => ({
+                    ...f,
+                    employment: e.target.value as typeof f.employment,
+                  }))
+                }
+              >
+                <option value="">Not given</option>
+                {Object.entries(EMPLOYMENT).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </SelectInput>
+            </Field>
           </div>
           {field("phone", "Work phone", { type: "tel" })}
           {error && (

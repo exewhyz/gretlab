@@ -77,12 +77,16 @@ export const placementProfileSchema = z.object({
   skills: z.string().trim().max(500).default(""),
   note: z.string().trim().max(1000).default(""),
   optedOut: z.boolean().default(false),
+  /** After graduating: higher studies, self-employed, or neither (for NIRF and NAAC). */
+  progression: z.enum(["", "higher_studies", "self_employed"]).default(""),
+  progressionNote: z.string().trim().max(200).default(""),
 })
 
 /** What the office sets for one student: their passing-out year and a CGPA by hand. */
 export const studentPlacementSchema = z.object({
   passingYear: z.number().int().min(2000).max(2100).nullable(),
   cgpaOverride: z.number().min(0).max(10).nullable(),
+  progression: z.enum(["", "higher_studies", "self_employed"]).optional(),
 })
 
 /** The office sets a passing-out year for a whole class at once. */

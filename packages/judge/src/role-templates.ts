@@ -110,6 +110,7 @@ export const ROLE_TEMPLATES: Record<OrgType, RoleTemplate[]> = {
     t("librarian", "Librarian", "organization", "The library: catalog, lending and returns.", ["library.manage", "students.view"]),
     t("accountant", "Accountant", "organization", "Fees: plans, collecting at the counter, concessions, receipts and fee reports.", ["fees.manage", "students.view"]),
     t("placement_officer", "Placement officer", "organization", "The placement cell: companies, drives, rounds (with their coding contests), offers, exports and the placement record.", ["placement.manage", "contests.manage", "students.view"]),
+    t("iqac_coordinator", "IQAC coordinator", "organization", "NIRF and NAAC data: programs and intakes, the tables and the downloads.", ["accreditation.manage", "students.view", "reports.view"]),
     t("hostel_warden", "Hostel warden", "organization", "Hostel rooms, allotments and boarders' leave.", ["hostel.manage", "students.view", "leave.students"]),
   ],
   university: [
@@ -132,6 +133,7 @@ export const ROLE_TEMPLATES: Record<OrgType, RoleTemplate[]> = {
     t("librarian", "Librarian", "organization", "The library: catalog, lending and returns.", ["library.manage", "students.view"]),
     t("accountant", "Accountant", "organization", "Fees: plans, collecting at the counter, concessions, receipts and fee reports.", ["fees.manage", "students.view"]),
     t("placement_officer", "Placement officer", "organization", "The placement cell: companies, drives, rounds (with their coding contests), offers, exports and the placement record.", ["placement.manage", "contests.manage", "students.view"]),
+    t("iqac_coordinator", "IQAC coordinator", "organization", "NIRF and NAAC data: programs and intakes, the tables and the downloads.", ["accreditation.manage", "students.view", "reports.view"]),
   ],
   coaching: [
     t("center_head", "Center head", "organization", "Runs the institute: batches, faculty, tests, admissions and reports. Not settings or roles.", LEADERSHIP),

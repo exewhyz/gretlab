@@ -166,6 +166,8 @@ export async function myPlacements(slug: string, user: User) {
       skills: profile?.skills ?? "",
       note: profile?.note ?? "",
       optedOut: profile?.optedOut ?? false,
+      progression: profile?.progression ?? "",
+      progressionNote: profile?.progressionNote ?? "",
     },
     standing: {
       passingYear: standing.passingYear,
@@ -366,6 +368,7 @@ export async function placementStudents(
         cgpa: academic.cgpa,
         cgpaFrom: academic.from,
         cgpaOverride: profile?.cgpaOverride ?? null,
+        progression: profile?.progression ?? "",
         backlogs: standing.backlogs,
         optedOut: standing.optedOut,
         resumeUrl: profile?.resumeUrl ?? "",

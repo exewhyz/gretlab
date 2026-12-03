@@ -7,7 +7,12 @@ import {
   studentRecords,
   users,
 } from "@workspace/db"
-import { ENROLMENT_STATUSES, type Permission } from "@workspace/judge"
+import {
+  CATEGORIES,
+  ENROLMENT_STATUSES,
+  readHomeState,
+  type Permission,
+} from "@workspace/judge"
 import { z } from "zod"
 
 import { covers } from "@/features/campus/people"
@@ -45,6 +50,17 @@ export const studentSchema = z.object({
   email: z.union([z.literal(""), z.email("Not an email address")]).default(""),
   admissionNo: z.string().trim().max(40).default(""),
   gender: z.enum(["", "female", "male", "other"]).default(""),
+  /** For NIRF and NAAC totals; shown only to those who may see records, never logged by value. */
+  category: z.enum(["", ...CATEGORIES]).default(""),
+  homeState: z
+    .string()
+    .trim()
+    .max(60)
+    .default("")
+    .refine((v) => !readHomeState(v).problem, {
+      message: "An Indian state or union territory, or Outside India",
+    })
+    .transform((v) => readHomeState(v).value ?? ""),
   birthDate: z.union([z.literal(""), day]).default(""),
   phone: z.string().trim().max(30).default(""),
   address: z.string().trim().max(300).default(""),

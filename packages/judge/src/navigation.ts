@@ -416,6 +416,16 @@ export const ORG_NAV: NavItem[] = [
     wholeOrg: true,
   },
   {
+    key: "accreditation",
+    label: "NIRF and NAAC",
+    path: "/accreditation",
+    group: "Academics",
+    anyOf: ["accreditation.view", "accreditation.programs"],
+    orgTypes: ["college", "university"],
+    module: "accreditation",
+    wholeOrg: true,
+  },
+  {
     key: "university-oversight",
     label: "Oversight",
     path: "/oversight",

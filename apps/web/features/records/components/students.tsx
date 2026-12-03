@@ -357,6 +357,12 @@ export const COLUMNS: Record<string, string> = {
   admission: "admissionNo",
   gender: "gender",
   sex: "gender",
+  category: "category",
+  caste: "category",
+  "caste category": "category",
+  "home state": "homeState",
+  state: "homeState",
+  domicile: "homeState",
   "date of birth": "birthDate",
   dob: "birthDate",
   "birth date": "birthDate",
@@ -427,8 +433,8 @@ export function ImportStudents({
           <DialogDescription>
             A spreadsheet saved as CSV, with a header line. Columns: name, email
             (leave empty for no sign-in), admission number (empty: the next
-            one), gender, date of birth, phone, address, class (like Grade 3 /
-            A), roll.
+            one), gender, category (General, EWS, OBC, SC or ST), home state,
+            date of birth, phone, address, class (like Grade 3 / A), roll.
           </DialogDescription>
         </DialogHeader>
         {!report?.committed && (

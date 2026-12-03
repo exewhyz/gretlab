@@ -51,6 +51,7 @@ export const college = {
     "events",
     "finance",
     "placement",
+    "accreditation",
   ],
   defaults: [
     "coding",

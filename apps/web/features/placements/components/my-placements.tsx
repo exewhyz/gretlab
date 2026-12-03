@@ -18,6 +18,7 @@ import {
   Check,
   Field,
   FormMessage,
+  SelectInput,
   TextArea,
   TextInput,
 } from "@/components/form"
@@ -332,6 +333,39 @@ function ProfileForm({
             onChange={(e) => setForm({ ...form, note: e.target.value })}
           />
         </Field>
+        <Field
+          label="After graduating"
+          help="If you're going on to higher studies or starting something of your own."
+        >
+          <SelectInput
+            value={form.progression}
+            onChange={(e) =>
+              setForm({
+                ...form,
+                progression: e.target.value as typeof form.progression,
+              })
+            }
+          >
+            <option value="">A job, or not decided</option>
+            <option value="higher_studies">Higher studies</option>
+            <option value="self_employed">Self-employed or a startup</option>
+          </SelectInput>
+        </Field>
+        {form.progression && (
+          <Field label="Where (optional)">
+            <TextInput
+              value={form.progressionNote}
+              placeholder={
+                form.progression === "higher_studies"
+                  ? "M.Tech at IIT Madras"
+                  : "Your company"
+              }
+              onChange={(e) =>
+                setForm({ ...form, progressionNote: e.target.value })
+              }
+            />
+          </Field>
+        )}
         <Check
           checked={form.optedOut}
           onCheckedChange={(v) => setForm({ ...form, optedOut: v })}

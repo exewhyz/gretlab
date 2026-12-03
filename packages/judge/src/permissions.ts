@@ -133,6 +133,12 @@ export const PERMISSIONS = {
       "Companies, drives, rounds, offers, recruiter exports and the placement record (Placements module). Grant this, or the finer actions under it.",
     module: "Placements",
   },
+  "accreditation.manage": {
+    label: "Run accreditation and rankings",
+    description:
+      "NIRF and NAAC data: the tables, the programs' intakes and durations, and the downloads (Accreditation module). Grant this, or the finer actions under it.",
+    module: "Accreditation",
+  },
   "library.manage": {
     label: "Run the library",
     description:
@@ -568,6 +574,20 @@ export const PERMISSIONS = {
     description: "Drives, applicants and the placement record, read only. Organization-wide.",
     module: "Placements",
     parent: "placement.manage",
+  },
+  "accreditation.view": {
+    label: "See the NIRF and NAAC data",
+    description:
+      "The tables, what's missing, and the CSV and PDF downloads, read only. Organization-wide.",
+    module: "Accreditation",
+    parent: "accreditation.manage",
+  },
+  "accreditation.programs": {
+    label: "Set programs and intakes",
+    description:
+      "Which classes are programs, their level and duration, and each year's sanctioned intake. Organization-wide.",
+    module: "Accreditation",
+    parent: "accreditation.manage",
   },
   "fees.setup": {
     label: "Set up fees",

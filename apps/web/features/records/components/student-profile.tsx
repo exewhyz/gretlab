@@ -3,6 +3,12 @@
 import { DotsThreeIcon, UserIcon } from "@phosphor-icons/react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import Link from "next/link"
+import {
+  CATEGORIES,
+  CATEGORY_LABEL,
+  INDIAN_STATES,
+  OUTSIDE_INDIA,
+} from "@workspace/judge"
 import { useState } from "react"
 
 import { Badge } from "@workspace/ui/components/badge"
@@ -94,6 +100,8 @@ export function StudentSheet({
     email: student?.email ?? "",
     admissionNo: student?.admissionNo ?? "",
     gender: student?.gender ?? "",
+    category: student?.category ?? "",
+    homeState: student?.homeState ?? "",
     birthDate: student?.birthDate ?? "",
     phone: student?.phone ?? "",
     address: student?.address ?? "",
@@ -179,6 +187,27 @@ export function StudentSheet({
                   <option value="female">Female</option>
                   <option value="male">Male</option>
                   <option value="other">Other</option>
+                </SelectInput>
+              </Field>
+              <Field label="Category">
+                <SelectInput value={form.category} onChange={set("category")}>
+                  <option value="">Not given</option>
+                  {CATEGORIES.map((c) => (
+                    <option key={c} value={c}>
+                      {CATEGORY_LABEL[c]}
+                    </option>
+                  ))}
+                </SelectInput>
+              </Field>
+              <Field label="Home state">
+                <SelectInput value={form.homeState} onChange={set("homeState")}>
+                  <option value="">Not given</option>
+                  {INDIAN_STATES.map((st) => (
+                    <option key={st} value={st}>
+                      {st}
+                    </option>
+                  ))}
+                  <option value={OUTSIDE_INDIA}>{OUTSIDE_INDIA}</option>
                 </SelectInput>
               </Field>
               <Field label="Date of birth">
@@ -388,6 +417,14 @@ export function StudentProfile({ slug, id }: { slug: string; id: string }) {
             <dl className="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-body-sm">
               <dt className="text-muted-foreground">Gender</dt>
               <dd>{GENDER[data.gender] ?? data.gender}</dd>
+              <dt className="text-muted-foreground">Category</dt>
+              <dd>
+                {data.category
+                  ? CATEGORY_LABEL[data.category as keyof typeof CATEGORY_LABEL]
+                  : "—"}
+              </dd>
+              <dt className="text-muted-foreground">Home state</dt>
+              <dd>{data.homeState || "—"}</dd>
               <dt className="text-muted-foreground">Date of birth</dt>
               <dd>{data.birthDate ? longDate(data.birthDate) : "—"}</dd>
               <dt className="text-muted-foreground">Phone</dt>

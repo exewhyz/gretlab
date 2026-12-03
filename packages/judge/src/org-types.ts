@@ -143,6 +143,12 @@ export const MODULES = {
       "The placement cell: companies and drives, eligibility by class, CGPA and backlogs, applications, rounds (a GretLab contest for the coding test), offers, recruiter exports and the placement record.",
     ready: true,
   },
+  accreditation: {
+    label: "Accreditation and rankings",
+    description:
+      "NIRF and NAAC data: student strength, graduation outcomes, faculty, results and the quality metrics, from what GretLab already holds, by year, as tables, CSV and a PDF pack.",
+    ready: true,
+  },
   finance: {
     label: "Fees and payments",
     description:

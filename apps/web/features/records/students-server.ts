@@ -26,6 +26,8 @@ import {
   KINDS,
   nextAdmissionNo,
   noLoginEmail,
+  readCategory,
+  readHomeState,
 } from "@workspace/judge"
 import { z } from "zod"
 
@@ -292,6 +294,8 @@ export async function createInTx(
     userId: person.id,
     admissionNo,
     gender: input.gender,
+    category: input.category,
+    homeState: input.homeState,
     birthDate: sealed(input.birthDate),
     phone: sealed(input.phone),
     address: sealed(input.address),
@@ -384,6 +388,8 @@ export async function createManyInTx(
     userId: people[i]!,
     admissionNo: r.admissionNo,
     gender: r.data.gender,
+    category: r.data.category,
+    homeState: r.data.homeState,
     birthDate: sealed(r.data.birthDate),
     phone: sealed(r.data.phone),
     address: sealed(r.data.address),
@@ -487,6 +493,8 @@ export async function updateStudent(
       .set({
         admissionNo,
         gender: input.gender,
+        category: input.category,
+        homeState: input.homeState,
         birthDate: sealed(input.birthDate),
         phone: sealed(input.phone),
         address: sealed(input.address),
@@ -533,7 +541,10 @@ export async function updateStudent(
     group: input.groupId ? pathName(ctx, input.groupId) : "",
     rollNo: input.rollNo,
   }
+  // Category and home state are logged like sealed details: that they changed, never the value.
   const personal =
+    record.category !== input.category ||
+    record.homeState !== input.homeState ||
     unseal(SEAL, record.birthDate) !== (input.birthDate || null) ||
     unseal(SEAL, record.phone) !== (input.phone || null) ||
     unseal(SEAL, record.address) !== (input.address || null)
@@ -646,6 +657,8 @@ export async function getStudent(slug: string, user: User, id: string) {
     email: isNoLoginEmail(person.email) ? null : person.email,
     admissionNo: record.admissionNo,
     gender: record.gender,
+    category: record.category,
+    homeState: record.homeState,
     birthDate: unseal(SEAL, record.birthDate) ?? "",
     phone: unseal(SEAL, record.phone) ?? "",
     address: unseal(SEAL, record.address) ?? "",
@@ -698,6 +711,8 @@ export const importSchema = z.object({
         email: z.string().default(""),
         admissionNo: z.string().default(""),
         gender: z.string().default(""),
+        category: z.string().default(""),
+        homeState: z.string().default(""),
         birthDate: z.string().default(""),
         phone: z.string().default(""),
         address: z.string().default(""),
@@ -774,6 +789,10 @@ export async function importStudents(
     const gender = GENDERS[row.gender.trim().toLowerCase()]
     if (gender === undefined)
       return fail(`Gender "${row.gender}" isn't female, male or other`)
+    const category = readCategory(row.category)
+    if (category.problem) return fail(category.problem)
+    const homeState = readHomeState(row.homeState)
+    if (homeState.problem) return fail(homeState.problem)
     const birthDate = asDay(row.birthDate)
     if (birthDate === null)
       return fail(
@@ -819,6 +838,8 @@ export async function importStudents(
           email,
           admissionNo,
           gender,
+          category: category.value ?? "",
+          homeState: homeState.value ?? "",
           birthDate,
           phone: row.phone.trim().slice(0, 30),
           address: row.address.trim().slice(0, 300),

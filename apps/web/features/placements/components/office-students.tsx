@@ -18,7 +18,7 @@ import {
   DialogTitle,
 } from "@workspace/ui/components/dialog"
 
-import { Field, FormMessage, TextInput } from "@/components/form"
+import { Field, FormMessage, SelectInput, TextInput } from "@/components/form"
 import { Loading, Pager, Table } from "@/features/admin/components/shell"
 import { GroupPicker } from "@/features/orgs/components/group-picker"
 import type { placementStudents } from "@/features/placements/students"
@@ -199,11 +199,12 @@ function StudentDialog({
   const client = useQueryClient()
   const [year, setYear] = useState(String(student.passingYear ?? ""))
   const [cgpa, setCgpa] = useState(String(student.cgpaOverride ?? ""))
+  const [progression, setProgression] = useState(student.progression)
   const save = useMutation({
     mutationFn: () =>
       api(`/orgs/${slug}/placements/students/${student.id}`, {
         method: "PUT",
-        body: { passingYear: num(year), cgpaOverride: num(cgpa) },
+        body: { passingYear: num(year), cgpaOverride: num(cgpa), progression },
       }),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ["org", slug, "placements"] })
@@ -251,6 +252,18 @@ function StudentDialog({
               value={cgpa}
               onChange={(e) => setCgpa(e.target.value)}
             />
+          </Field>
+          <Field label="After graduating">
+            <SelectInput
+              value={progression}
+              onChange={(e) =>
+                setProgression(e.target.value as typeof progression)
+              }
+            >
+              <option value="">A job, or not known</option>
+              <option value="higher_studies">Higher studies</option>
+              <option value="self_employed">Self-employed or a startup</option>
+            </SelectInput>
           </Field>
           {save.error && (
             <FormMessage message={{ text: save.error.message, kind: "err" }} />

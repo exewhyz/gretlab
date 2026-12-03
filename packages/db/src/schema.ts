@@ -106,6 +106,10 @@ export interface MemberProfile {
   phone?: string
   /** When they joined the organization's staff, YYYY-MM-DD. */
   joinedOn?: string
+  /** For NIRF and NAAC: the highest qualification, years of experience before joining, and terms. */
+  qualification?: "" | "phd" | "pg" | "ug" | "other"
+  priorYears?: string
+  employment?: "" | "regular" | "contract"
 }
 
 /**
@@ -1995,6 +1999,9 @@ export const placementProfiles = pgTable(
     /** Set by the placement office when the system has no CGPA for the student. */
     cgpaOverride: doublePrecision("cgpa_override"),
     passingYear: integer("passing_year"),
+    /** After graduating: higher studies, self-employed, or "" (neither, or not known). */
+    progression: text("progression").$type<"" | "higher_studies" | "self_employed">().notNull().default(""),
+    progressionNote: text("progression_note").notNull().default(""),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [primaryKey({ columns: [table.orgId, table.userId] })]
@@ -2135,12 +2142,54 @@ export const studentRecords = pgTable(
     phone: text("phone"),
     address: text("address"),
     admittedOn: text("admitted_on").notNull(),
+    /**
+     * For NIRF and NAAC totals (packages/judge/src/accreditation.ts): general, ews, obc, sc, st or
+     * "" (not given), and the home state (or "Outside India"). Plain so totals count in SQL; shown
+     * only to those who may see student records, and never logged by value.
+     */
+    category: text("category").notNull().default(""),
+    homeState: text("home_state").notNull().default(""),
     createdAt: createdAt(),
   },
   (table) => [
     primaryKey({ columns: [table.orgId, table.userId] }),
     uniqueIndex("student_records_admission").on(table.orgId, table.admissionNo),
   ]
+)
+
+/**
+ * A group the IQAC counts as a program for NIRF and NAAC (usually a college's department or a
+ * university's program): its level and how many years it takes.
+ */
+export const accreditationPrograms = pgTable(
+  "accreditation_programs",
+  {
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    groupId: uuid("group_id")
+      .primaryKey()
+      .references(() => orgGroups.id, { onDelete: "cascade" }),
+    level: text("level").$type<"ug" | "pg" | "diploma" | "phd">().notNull(),
+    durationYears: integer("duration_years").notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [index("accreditation_programs_org").on(table.orgId)]
+)
+
+/** A program's sanctioned intake in one academic year. */
+export const programIntakes = pgTable(
+  "program_intakes",
+  {
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => accreditationPrograms.groupId, { onDelete: "cascade" }),
+    yearId: uuid("year_id")
+      .notNull()
+      .references(() => academicYears.id, { onDelete: "cascade" }),
+    sanctioned: integer("sanctioned").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.groupId, table.yearId] })]
 )
 
 /**

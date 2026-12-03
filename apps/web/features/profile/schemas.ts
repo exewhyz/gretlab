@@ -68,6 +68,25 @@ export const memberProfileSchema = z.object({
     .refine((v) => v === "" || /^\d{4}-\d{2}-\d{2}$/.test(v), "Use a date")
     .optional(),
   phone,
+  qualification: z.enum(["", "phd", "pg", "ug", "other"]).optional(),
+  priorYears: z
+    .string()
+    .trim()
+    .refine((v) => v === "" || /^\d{1,2}$/.test(v), "Whole years, like 6")
+    .optional(),
+  employment: z.enum(["", "regular", "contract"]).optional(),
 })
+
+/** How qualifications and terms read. */
+export const QUALIFICATION: Record<string, string> = {
+  phd: "PhD",
+  pg: "Postgraduate",
+  ug: "Graduate",
+  other: "Other",
+}
+export const EMPLOYMENT: Record<string, string> = {
+  regular: "Regular",
+  contract: "Contract",
+}
 
 export type MemberProfileInput = z.infer<typeof memberProfileSchema>

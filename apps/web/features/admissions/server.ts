@@ -503,6 +503,9 @@ export async function admit(slug: string, user: User, id: string, input: z.infer
         email,
         admissionNo,
         gender: row.gender as "" | "female" | "male" | "other",
+        // Filled in on the student's record afterwards, for NIRF and NAAC.
+        category: "",
+        homeState: "",
         birthDate: unseal(SEAL, row.birthDate) ?? "",
         phone: unseal(SEAL, row.phone) ?? "",
         address: unseal(SEAL, row.address) ?? "",

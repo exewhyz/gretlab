@@ -366,6 +366,9 @@ export async function memberProfile(slug: string, viewer: User, id: string) {
     department: details.department ?? "",
     employeeId: details.employeeId ?? "",
     joinedOn: details.joinedOn ?? "",
+    qualification: details.qualification ?? "",
+    priorYears: details.priorYears ?? "",
+    employment: details.employment ?? "",
     phone: access.personal ? (unseal(SEAL, details.phone) ?? "") : "",
   }
   const accountPhone = access.personal ? (unseal(SEAL, profile.phone) ?? "") : ""
@@ -547,9 +550,14 @@ export async function updateMemberProfile(
     "department",
     "employeeId",
     "joinedOn",
+    "priorYears",
   ] as const) {
     if (input[key] !== undefined) next[key] = clean(input[key])
   }
+  if (input.qualification !== undefined)
+    next.qualification = input.qualification || undefined
+  if (input.employment !== undefined)
+    next.employment = input.employment || undefined
   if (input.phone !== undefined) {
     const phone = clean(input.phone)
     next.phone = phone ? seal(SEAL, phone) : undefined
@@ -563,9 +571,9 @@ export async function updateMemberProfile(
         and(eq(orgMembers.orgId, ctx.org.id), eq(orgMembers.userId, targetId))
       )
     if (!access.self) {
-      const changed = (["designation", "department", "employeeId", "joinedOn"] as const)
+      const changed = (["designation", "department", "employeeId", "joinedOn", "qualification", "priorYears", "employment"] as const)
         .filter((k) => before[k] !== stored[k])
-        .map((k) => ({ designation: "designation", department: "department", employeeId: "staff number", joinedOn: "start date" })[k])
+        .map((k) => ({ designation: "designation", department: "department", employeeId: "staff number", joinedOn: "start date", qualification: "qualification", priorYears: "experience", employment: "terms" })[k])
       if (input.phone !== undefined && before.phone !== stored.phone) changed.push("phone")
       if (changed.length)
         await audit(
