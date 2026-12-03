@@ -165,6 +165,27 @@ try {
   check("the list downloads as CSV, filtered", csvRes.status === 200 && csvText.split("\r\n").filter(Boolean).length === 2 && csvText.includes('"Deep learning for code review (extended)"') && csvText.includes("Res Teacher One; Res Teacher Two"), csvText.slice(0, 300))
   check("reviews and downloads are in the activity log", psql(`select count(*) from audit_log where org_id='${orgId}' and action in ('research.review','research.export')`) === "3")
 
+  // ---------- citation counts
+  OPENALEX["10.1145/3368089.3409758"].cited_by_count = 50
+  check("a teacher can't refresh citations", (await t1(`${R}/citations`, { method: "POST" })).status === 403)
+  const citeJob = (await rc(`${R}/citations`, { method: "POST" })).json?.job
+  let cited = null
+  for (let i = 0; i < 80 && !cited; i++) {
+    await new Promise((r) => setTimeout(r, 250))
+    const j = (await rc(`/jobs/${citeJob}`)).json
+    if (j?.status === "done" || j?.status === "failed") cited = j
+  }
+  check("the research cell refreshes every DOI's citations in the background", cited?.status === "done" && cited.result?.summary === "1 citation count refreshed.", JSON.stringify(cited).slice(0, 300))
+  check("…the count as OpenAlex now gives it", psql(`select citations from research_outputs where id='${paper.id}'`) === "50")
+  // Counts read 40 days ago, and no refresh this week: the cron queues one, once.
+  psql(`update research_outputs set citations_at = now() - interval '40 days' where org_id='${orgId}'`)
+  psql(`delete from jobs where org_id='${orgId}' and kind='research.citations'`)
+  const cron = async () => (await (await fetch(`${BASE}/api/cron/outbox`, { method: "POST", headers: { authorization: "Bearer e2e-cron-secret-0123456789" } })).json().catch(() => null))?.citations
+  const queued = await cron()
+  check("the weekly cron refreshes counts over 30 days old, with nobody's name on the job", queued >= 1 && psql(`select count(*) from jobs where org_id='${orgId}' and kind='research.citations' and created_by is null`) === "1", String(queued))
+  await cron()
+  check("…once a week", psql(`select count(*) from jobs where org_id='${orgId}' and kind='research.citations'`) === "1")
+
   // ---------- the page
   const browser = await chromium.launch()
   const errors = []

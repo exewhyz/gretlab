@@ -233,6 +233,42 @@ export const KINDS = {
     },
   },
   /**
+   * Research records' citation counts from OpenAlex or Crossref (features/research/citations.ts),
+   * 30 DOIs a step; started by the research cell, or weekly by the cron (no starter).
+   */
+  "research.citations": {
+    label: "Refreshing citation counts",
+    leaseMs: 3 * 60_000,
+    async step(_tx, job) {
+      const input = job.input as { minAgeDays?: number }
+      const after =
+        (job.cursor as { after?: string | null } | null)?.after ?? null
+      const updated = (job.cursor as { updated?: number } | null)?.updated ?? 0
+      const { refreshCitationsPart } =
+        await import("@/features/research/citations")
+      if (!job.orgId)
+        throw new Error("A citation refresh needs an organization")
+      const part = await refreshCitationsPart(
+        job.orgId,
+        after,
+        input.minAgeDays ?? 0
+      )
+      const progress = job.progress + part.seen
+      const total = updated + part.updated
+      return {
+        cursor: { after: part.next, updated: total },
+        progress,
+        total: Math.max(part.total, progress),
+        done: part.done,
+        result: part.done
+          ? {
+              summary: `${total} citation ${total === 1 ? "count" : "counts"} refreshed.`,
+            }
+          : undefined,
+      }
+    },
+  },
+  /**
    * A year's NIRF and NAAC data as one PDF (features/accreditation/pdf.ts), made as the person
    * who asked, in one step: a handful of counting queries and each class's outcome report.
    */

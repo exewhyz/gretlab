@@ -24,6 +24,7 @@ import {
 } from "@workspace/ui/components/dialog"
 
 import { Figure, Figures } from "@/components/figures"
+import { JobProgress } from "@/components/job-progress"
 import {
   Field,
   FormMessage,
@@ -85,6 +86,7 @@ export function ResearchCell({ slug }: { slug: string }) {
   return (
     <div className="grid min-w-0 gap-4 *:min-w-0">
       <PageTitle>Research</PageTitle>
+      {data.can.verify && <RefreshCitations slug={slug} />}
       <Figures>
         <Figure
           label="Waiting to be verified"
@@ -370,5 +372,44 @@ function ReturnDialog({
         </form>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** Every DOI's citation count read again, in the background. */
+function RefreshCitations({ slug }: { slug: string }) {
+  const client = useQueryClient()
+  const [job, setJob] = useState<string | null>(null)
+  const start = useMutation({
+    mutationFn: () =>
+      api<{ job: string }>(`/orgs/${slug}/research/citations`, {
+        method: "POST",
+      }),
+    onSuccess: (r) => setJob(r.job),
+  })
+  return job ? (
+    <div className="max-w-md">
+      <JobProgress
+        id={job}
+        label="Refreshing citation counts"
+        autoDownload={false}
+        onFinished={() =>
+          client.invalidateQueries({ queryKey: ["org", slug, "research"] })
+        }
+        onClose={() => setJob(null)}
+      />
+    </div>
+  ) : (
+    <div>
+      <Button
+        variant="outline"
+        disabled={start.isPending}
+        onClick={() => start.mutate()}
+      >
+        Refresh citations
+      </Button>
+      <p className="mt-1 text-caption">
+        Read from OpenAlex or Crossref by DOI; also done weekly.
+      </p>
+    </div>
   )
 }

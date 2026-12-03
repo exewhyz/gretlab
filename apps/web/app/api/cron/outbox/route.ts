@@ -13,6 +13,7 @@ import { reconcileJudges } from "@/features/judges/server"
 import { autoscaleJudges } from "@/features/judges/autoscale"
 import { checkAlerts } from "@/features/monitoring/alerts"
 import { runJobs, tidyJobs } from "@/features/jobs/server"
+import { queueWeeklyCitations } from "@/features/research/citations"
 import { tidyRateLimits } from "@/lib/api/rate-limit"
 import { checkPlans } from "@/features/billing/server"
 import { sendFeeReminders } from "@/features/fees/reminders"
@@ -87,6 +88,11 @@ async function handle(request: NextRequest) {
   // Background jobs (exports and the like) move forward even with nobody waiting on them.
   // Whatever is left of the minute, keeping 10 s spare (email may have used 25 s of it).
   const left = maxDuration * 1000 - 10_000 - (Date.now() - startedAt)
+  // Research records' citation counts: a refresh a week where they're over 30 days old.
+  const citations = await queueWeeklyCitations().catch((error) => {
+    console.error("[citations]", error)
+    return 0
+  })
   const jobs = await runJobs(Math.min(20_000, left)).catch((error) => {
     console.error("[jobs]", error)
     return { steps: 0 }
@@ -118,6 +124,7 @@ async function handle(request: NextRequest) {
     judges: { ...judges, scaling: scaling.action },
     alerts,
     jobs,
+    citations,
     plans,
     fees,
     texts,

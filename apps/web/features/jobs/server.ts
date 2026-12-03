@@ -34,7 +34,8 @@ export async function enqueue(
   job: {
     kind: keyof typeof KINDS
     orgId: string | null
-    userId: string
+    /** Who started it (only they see it); null for work the cron starts. */
+    userId: string | null
     input: Record<string, unknown>
   }
 ) {
