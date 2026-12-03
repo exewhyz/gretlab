@@ -416,6 +416,15 @@ export const ORG_NAV: NavItem[] = [
     wholeOrg: true,
   },
   {
+    key: "payroll",
+    label: "Payroll",
+    path: "/payroll",
+    group: "School",
+    anyOf: ["payroll.prepare", "payroll.approve", "payroll.view"],
+    module: "payroll",
+    wholeOrg: true,
+  },
+  {
     key: "research",
     label: "Research",
     path: "/research",

@@ -145,6 +145,7 @@ const ICONS: Record<string, Icon> = {
   accreditation: SealCheckIcon,
   "my-research": FileTextIcon,
   research: BookOpenIcon,
+  payroll: CurrencyInrIcon,
   "university-registrations": IdentificationBadgeIcon,
   "university-exams": ExamIcon,
   transport: BusIcon,

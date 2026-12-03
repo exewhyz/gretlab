@@ -34,7 +34,7 @@ const cleanup = () => {
 }
 cleanup()
 psql(`insert into users(email,name,role) values ('admin@example.com','Admin','admin') on conflict (email) do nothing`)
-for (const h of ["pay-o", "pay-x"]) psql(`insert into users(email,name,role,handle) values ('${h}@example.com','${h} Name','student','${h}')`)
+for (const h of ["pay-o", "pay-x", "pay-acc", "pay-ap", "pay-t", "pay-s"]) psql(`insert into users(email,name,role,handle) values ('${h}@example.com','${h} Name','student','${h}')`)
 const session = (email) => encode({ token: { email }, secret: SECRET })
 const client = async (email) => {
   const cookie = `next-auth.session-token=${await session(email)}`
@@ -43,7 +43,8 @@ const client = async (email) => {
     return { status: res.status, json: await res.json().catch(() => null) }
   }
 }
-const [admin, owner, someone] = await Promise.all(["admin@example.com", "pay-o@example.com", "pay-x@example.com"].map(client))
+const [admin, owner, someone, acc, approver, teacher, student] = await Promise.all(["admin@example.com", "pay-o@example.com", "pay-x@example.com", "pay-acc@example.com", "pay-ap@example.com", "pay-t@example.com", "pay-s@example.com"].map(client))
+const uid = (h) => psql(`select id from users where email='${h}@example.com'`)
 await admin("/admin/organizations", { body: { name: "Pay College", slug: "pay-college", type: "college", ownerEmail: "pay-o@example.com" } })
 await admin("/admin/organizations", { body: { name: "Pay Club", slug: "pay-club", type: "community", ownerEmail: "pay-o@example.com" } })
 
@@ -69,6 +70,41 @@ try {
   check("a community can't switch payroll on", (await owner("/orgs/pay-club", { method: "PATCH", body: { modules: { payroll: true } } })).json?.error?.code === "module_unavailable")
   check("a college can", (await owner("/orgs/pay-college", { method: "PATCH", body: { modules: { payroll: true } } })).status === 200)
 
+  // ---------- pay setup
+  const orgId = psql(`select id from organizations where slug='pay-college'`)
+  const P = "/orgs/pay-college/payroll"
+  for (const h of ["pay-acc", "pay-ap", "pay-t", "pay-s"]) psql(`insert into org_members(org_id,user_id,status,joined_via) values ('${orgId}','${uid(h)}','active','created')`)
+  const role = async (name, permissions, h) => {
+    const r = (await owner("/orgs/pay-college/roles", { body: { name, permissions } })).json
+    await owner(`/orgs/pay-college/members/${uid(h)}/roles`, { body: { roleId: r.id } })
+  }
+  await role("Payroll desk", ["payroll.prepare"], "pay-acc")
+  await role("Approver", ["payroll.approve"], "pay-ap")
+  await role("Lecturer", ["teaching.log"], "pay-t")
+  check("a teacher can't open payroll", (await teacher(`${P}/structures`)).status === 403)
+  check("a structure needs Basic", (await acc(`${P}/structures`, { body: { name: "Bad", components: [{ key: "hra", name: "HRA", type: "earning", calc: "fixed", pf: false, esi: true, taxable: true, prorated: true }] } })).status === 400)
+  const comp = (key, name, o = {}) => ({ key, name, type: "earning", calc: "fixed", pf: false, esi: true, taxable: true, prorated: true, ...o })
+  const structure = (await acc(`${P}/structures`, { body: { name: "Teaching staff", components: [comp("basic", "Basic", { pf: true }), comp("da", "DA", { calc: "percent_of_basic", percent: 50, pf: true }), comp("hra", "HRA", { calc: "percent_of_basic", percent: 40 }), comp("special", "Special allowance"), comp("canteen", "Canteen", { type: "deduction", esi: false, taxable: false, prorated: false })] } })).json
+  check("the accountant adds a salary structure", Boolean(structure?.id), JSON.stringify(structure).slice(0, 200))
+  check("…with each key once", (await acc(`${P}/structures`, { body: { name: "Twice", components: [comp("basic", "Basic"), comp("basic", "Basic again")] } })).status === 400)
+  const staff = (await acc(`${P}/staff`)).json
+  check("the staff list holds the staff, not students", staff?.total === 4 && !staff.items.some((p) => p.email === "pay-s@example.com"), JSON.stringify(staff?.items?.map((p) => p.email)))
+  check("an approver can't set pay", (await approver(`${P}/staff/${uid("pay-t")}`, { method: "PUT", body: { structureId: structure.id, amounts: { basic: 1 }, fromDate: "2026-04-01" } })).status === 403)
+  check("a bad PAN is refused", (await acc(`${P}/staff/${uid("pay-t")}`, { method: "PUT", body: { structureId: structure.id, amounts: { basic: 30000 }, pan: "12345", fromDate: "2026-04-01" } })).status === 400)
+  check("a student isn't paid", (await acc(`${P}/staff/${uid("pay-s")}`, { method: "PUT", body: { structureId: structure.id, amounts: { basic: 30000 }, fromDate: "2026-04-01" } })).status === 404)
+  const set = await acc(`${P}/staff/${uid("pay-t")}`, { method: "PUT", body: { structureId: structure.id, amounts: { basic: 30000, special: 5000, canteen: 500 }, regime: "new", gender: "female", pan: "abcde1234f", account: "123456789012", ifsc: "sbin0001234", uan: "100200300400", fromDate: "2026-04-01" } })
+  check("a teacher's pay is set", set.status === 200, JSON.stringify(set.json))
+  const row = (await acc(`${P}/staff?q=pay-t`)).json?.items?.[0]
+  check("…their monthly gross worked out from Basic", row?.pay?.gross === 62000, JSON.stringify(row?.pay))
+  check("…PAN and account shown only as their last four", row?.pay?.pan === "••••234F" && row.pay.account === "••••9012" && row.pay.ifsc === "SBIN0001234")
+  check("…and stored sealed", !psql(`select pan||account||uan from staff_pay where user_id='${uid("pay-t")}'`).includes("ABCDE") && !psql(`select account from staff_pay where user_id='${uid("pay-t")}'`).includes("123456789012"))
+  await acc(`${P}/staff/${uid("pay-t")}`, { method: "PUT", body: { structureId: structure.id, amounts: { basic: 32000, special: 5000, canteen: 500 }, gender: "female", ifsc: "SBIN0001234", fromDate: "2026-04-01" } })
+  check("an empty PAN keeps the one on file", (await acc(`${P}/staff?q=pay-t`)).json?.items?.[0]?.pay?.pan === "••••234F")
+  check("pay changes are logged without amounts or numbers", Number(psql(`select count(*) from audit_log where org_id='${orgId}' and action='payroll.pay'`)) === 2 && psql(`select count(*) from audit_log where org_id='${orgId}' and (detail::text like '%ABCDE%' or detail::text like '%9012%' or detail::text like '%32000%' or summary like '%32000%')`) === "0")
+  check("a structure staff are paid by can't be deleted", (await acc(`${P}/structures/${structure.id}`, { method: "DELETE" })).json?.error?.code === "in_use")
+  const saved = (await acc(`${P}/settings`, { method: "PUT", body: { state: "Karnataka", pfBasis: "ceiling", payDay: 1, debitAccount: "998877665544" } })).json
+  check("the payroll settings are kept, the account paid from sealed", saved?.settings?.state === "Karnataka" && saved.settings.debitAccount === "••••5544" && !psql(`select module_settings::text from organizations where id='${orgId}'`).includes("998877665544"))
+
   // ---------- the page
   const browser = await chromium.launch()
   const errors = []
@@ -91,6 +127,24 @@ try {
     await p.getByText("Payroll rules for 2027-28 saved.").first().waitFor({ timeout: 15000 })
     check("a year's figure is changed from the page", (await admin("/admin/payroll-rules")).json?.rules?.["2027-28"]?.tax?.cessRate === 5)
     await p.screenshot({ path: SHOTS + "payroll-rules.png", fullPage: true })
+    const ap = await open("pay-acc@example.com", 1440)
+    await ap.goto(`${BASE}/orgs/pay-college/manage/payroll`)
+    await ap.getByTestId("payroll-staff").first().waitFor({ timeout: 30000 })
+    check("Payroll is in the accountant's sidebar", await ap.getByRole("link", { name: "Payroll", exact: true }).first().isVisible())
+    await ap.getByRole("button", { name: "Set pay-ap Name's pay" }).click()
+    const sheet = ap.getByTestId("pay-sheet")
+    await sheet.getByLabel("Basic").fill("40000")
+    await sheet.getByRole("button", { name: "Save" }).click()
+    await sheet.waitFor({ state: "detached", timeout: 15000 })
+    check("the accountant sets someone's pay from the page", psql(`select amounts->>'basic' from staff_pay where user_id='${uid("pay-ap")}'`) === "40000")
+    await ap.screenshot({ path: SHOTS + "payroll-staff.png", fullPage: true })
+    await ap.getByRole("tab", { name: "Structures" }).click()
+    await ap.getByTestId("salary-structure").first().waitFor({ timeout: 15000 })
+    await ap.screenshot({ path: SHOTS + "payroll-structures.png", fullPage: true })
+    const aphone = await open("pay-acc@example.com", 390)
+    await aphone.goto(`${BASE}/orgs/pay-college/manage/payroll`)
+    await aphone.getByTestId("payroll-staff").first().waitFor({ timeout: 30000 })
+    check("payroll on a phone, without sideways scrolling", await aphone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1))
     const phone = await open("admin@example.com", 390)
     await phone.goto(`${BASE}/admin/payroll-rules`)
     await phone.getByTestId("payroll-rules").waitFor({ timeout: 30000 })
