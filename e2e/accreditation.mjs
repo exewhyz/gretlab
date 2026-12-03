@@ -9,12 +9,13 @@
  *   node e2e/accreditation.mjs http://localhost:3100 /tmp/gretlab-e2e/
  */
 import { execFileSync } from "node:child_process"
-import { mkdirSync } from "node:fs"
+import { mkdirSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 
 const ROOT = new URL("../", import.meta.url).pathname
 const { chromium } = createRequire(ROOT + "package.json")("playwright")
 const { encode } = createRequire(ROOT + "apps/web/")("next-auth/jwt")
+const { PDFDocument } = createRequire(ROOT + "apps/web/")("pdf-lib")
 const BASE = process.argv[2] ?? "http://localhost:3100"
 const SHOTS = process.argv[3] ?? "/tmp/gretlab-e2e/"
 const SECRET = process.env.NEXTAUTH_SECRET ?? "e2e-only-secret"
@@ -174,6 +175,23 @@ try {
   const naacCsv = await fetch(`${BASE}/api/v1${A}/naac?format=csv`, { headers: { cookie: `next-auth.session-token=${await session("acc-iq@example.com")}` } })
   check("the metrics download as CSV", naacCsv.status === 200 && (await naacCsv.text()).includes('"2.6.3","Pass percentage","50%"'))
   check("a teacher can't read them", (await teacher(`${A}/naac`)).status === 403)
+
+  // ---------- the year's pack as a PDF
+  check("a teacher can't make the pack", (await teacher(`${A}/pack`, { body: { yearId: year.id } })).status === 403)
+  const packJob = (await iqac(`${A}/pack`, { body: { yearId: year.id } })).json?.job
+  let packed = null
+  for (let i = 0; i < 120 && !packed; i++) {
+    await new Promise((r) => setTimeout(r, 250))
+    const j = (await iqac(`/jobs/${packJob}`)).json
+    if (j?.status === "done" || j?.status === "failed") packed = j
+  }
+  check("the pack is made in the background", packed?.status === "done" && packed.file?.name === "nirf-naac-2026-2027.pdf", JSON.stringify(packed).slice(0, 300))
+  const pdfRes = await fetch(`${BASE}/api/v1/jobs/${packJob}/file`, { headers: { cookie: `next-auth.session-token=${await session("acc-iq@example.com")}` } })
+  const pdfBytes = new Uint8Array(await pdfRes.arrayBuffer())
+  writeFileSync(SHOTS + "accreditation-pack.pdf", pdfBytes)
+  const pdf = await PDFDocument.load(pdfBytes).catch(() => null)
+  check("…a PDF with the year's tables and metrics", pdfRes.status === 200 && pdf?.getPageCount() >= 2 && pdf.getTitle() === "NIRF and NAAC data, 2026-2027: Acc College", `${pdfRes.status} ${pdf?.getPageCount()} ${pdf?.getTitle()}`)
+  check("…and the download is logged", psql(`select count(*) from audit_log where org_id='${orgId}' and action='accreditation.download'`) === "1")
 
   // ---------- the pages
   const browser = await chromium.launch()

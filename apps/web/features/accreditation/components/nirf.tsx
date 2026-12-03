@@ -1,11 +1,14 @@
 "use client"
 
-import { keepPreviousData, useQuery } from "@tanstack/react-query"
+import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query"
 import { lakh } from "@workspace/judge"
 import Link from "next/link"
 import { useState, type ReactNode } from "react"
 
+import { Button } from "@workspace/ui/components/button"
+
 import { Figure, Figures } from "@/components/figures"
+import { JobProgress } from "@/components/job-progress"
 import { SelectInput } from "@/components/form"
 import { Card, Loading, Table } from "@/features/admin/components/shell"
 import type { nirfTables } from "@/features/accreditation/figures"
@@ -66,6 +69,7 @@ export function NirfTab({ slug }: { slug: string }) {
           against your records before filing.
         </p>
       </div>
+      <Pack slug={slug} yearId={d.year.id} />
       <Missing slug={slug} m={d.missing} />
 
       <Section
@@ -326,5 +330,36 @@ function Missing({ slug, m }: { slug: string; m: Ready["missing"] }) {
         </ul>
       </div>
     </Card>
+  )
+}
+
+/** The whole year (NIRF tables and NAAC metrics) as one PDF, made in the background. */
+function Pack({ slug, yearId }: { slug: string; yearId: string }) {
+  const [job, setJob] = useState<string | null>(null)
+  const start = useMutation({
+    mutationFn: () =>
+      api<{ job: string }>(`/orgs/${slug}/accreditation/pack`, {
+        body: { yearId },
+      }),
+    onSuccess: (r) => setJob(r.job),
+  })
+  return job ? (
+    <div className="max-w-md">
+      <JobProgress
+        id={job}
+        label="NIRF and NAAC pack"
+        onClose={() => setJob(null)}
+      />
+    </div>
+  ) : (
+    <div>
+      <Button
+        variant="outline"
+        disabled={start.isPending}
+        onClick={() => start.mutate()}
+      >
+        Download the pack (PDF)
+      </Button>
+    </div>
   )
 }

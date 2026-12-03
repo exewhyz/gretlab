@@ -311,3 +311,29 @@ export async function saveAccreditationSettings(
   )
   return { settings: { state: input.state } }
 }
+
+/** Starts the year's PDF pack as a background job; logged, as every download is. */
+export async function startPack(slug: string, user: User, yearId: string) {
+  const { ctx } = await accreditationContext(slug, user)
+  const [year] = await getDb()
+    .select({ id: academicYears.id, name: academicYears.name })
+    .from(academicYears)
+    .where(
+      and(eq(academicYears.id, yearId), eq(academicYears.orgId, ctx.org.id))
+    )
+  if (!year) throw notFound("No such academic year here.")
+  const { enqueue, kickJobs } = await import("@/features/jobs/server")
+  const job = await enqueue(getDb(), {
+    kind: "accreditation.pdf",
+    orgId: ctx.org.id,
+    userId: user.id,
+    input: { slug, yearId },
+  })
+  kickJobs()
+  await writeAudit(
+    ctx,
+    "accreditation.download",
+    `Downloaded the NIRF and NAAC pack for ${year.name}`
+  )
+  return { job }
+}

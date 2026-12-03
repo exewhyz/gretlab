@@ -55,10 +55,15 @@ const MOVE_STEP = 200
 export async function writeFile(
   tx: Tx,
   jobId: string,
-  part: { name: string; contentType: string; text: string },
+  part: { name: string; contentType: string } & (
+    | { text: string; bytes?: undefined }
+    | { bytes: Uint8Array; text?: undefined }
+  ),
   first: boolean
 ) {
-  const bytes = Buffer.from(part.text, "utf8")
+  const bytes = part.bytes
+    ? Buffer.from(part.bytes)
+    : Buffer.from(part.text, "utf8")
   if (first) {
     await tx
       .insert(jobFiles)
@@ -224,6 +229,36 @@ export const KINDS = {
               summary: `${part.total} ${part.total === 1 ? "applicant" : "applicants"} exported.`,
             }
           : undefined,
+      }
+    },
+  },
+  /**
+   * A year's NIRF and NAAC data as one PDF (features/accreditation/pdf.ts), made as the person
+   * who asked, in one step: a handful of counting queries and each class's outcome report.
+   */
+  "accreditation.pdf": {
+    label: "NIRF and NAAC pack",
+    leaseMs: 5 * 60_000,
+    async step(tx, job) {
+      const input = job.input as { slug: string; yearId: string }
+      const { packPdf } = await import("@/features/accreditation/pdf")
+      const pdf = await packPdf(input.slug, await starter(job), input.yearId)
+      await writeFile(
+        tx,
+        job.id,
+        {
+          name: pdf.filename,
+          contentType: "application/pdf",
+          bytes: pdf.bytes,
+        },
+        true
+      )
+      return {
+        cursor: null,
+        progress: 1,
+        total: 1,
+        done: true,
+        result: { summary: "The pack is ready." },
       }
     },
   },
