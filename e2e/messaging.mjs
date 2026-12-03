@@ -144,7 +144,7 @@ try {
   for (const h of ["msg-a", "msg-b", "msg-c"]) psql(`insert into org_members(org_id,user_id,status,joined_via) values ('${orgId}','${uid(h)}','active','created')`)
   await owner(`${O}/groups/${grp.id}/members`, { body: { userIds: ["msg-a", "msg-b", "msg-c"].map(uid) } })
   const am = (await admin("/admin/messaging")).json
-  check("Dashboard › Messaging shows GretLab's account, off at first", am?.account?.smsFrom === "+15005550006" && am.enabled === false && am.events.length === 7, JSON.stringify(am).slice(0, 200))
+  check("Dashboard › Messaging shows GretLab's account, off at first", am?.account?.smsFrom === "+15005550006" && am.enabled === false && am.events.length === 8, JSON.stringify(am).slice(0, 200))
   check("someone without the permission can't open it", (await owner("/admin/messaging")).status === 403)
   let om = (await owner(`${O}/messaging`)).json
   check("an organization starts with text messages off", om?.mode === "off" && om.platform.available === false)
