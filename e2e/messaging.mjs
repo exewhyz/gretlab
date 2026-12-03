@@ -157,6 +157,11 @@ try {
   check("…on the platform's activity log", Number(psql(`select count(*) from audit_log where org_id is null and action='platform.messaging'`)) >= 1)
   const chose = await owner(`${O}/messaging`, { method: "PUT", body: { mode: "platform" } })
   check("the college chooses GretLab's account: three students, nine messages a month", chose.json?.mode === "platform" && chose.json.usage.students === 3 && chose.json.usage.allowance === 9, JSON.stringify(chose.json?.usage ?? chose.json))
+  psql(`update organizations set plan_features = '["core","coding"]'::jsonb where id='${orgId}'`)
+  check("with a plan that hasn't text messages, GretLab's account can't be chosen", (await owner(`${O}/messaging`)).json?.platform?.inPlan === false && (await owner(`${O}/messaging`, { method: "PUT", body: { mode: "platform" } })).json?.error?.code === "not_in_plan")
+  psql(`update organizations set plan_features = '["core","coding","messages"]'::jsonb where id='${orgId}'`)
+  check("…and with it in the plan, it can", (await owner(`${O}/messaging`, { method: "PUT", body: { mode: "platform" } })).status === 200)
+  psql(`update organizations set plan_features = null where id='${orgId}'`)
   check("a test needs the person's own confirmed number", (await owner(`${O}/messaging/test`, { body: { channel: "sms" } })).json?.error?.code === "no_number")
   await owner("/me/messaging/number", { body: { phone: "9876500030" } })
   await owner("/me/messaging/verify", { body: { code: codeIn("+919876500030") } })
@@ -263,6 +268,8 @@ try {
   await new Promise((r) => setTimeout(r, 1500))
   check("…once", psql(`select count(*) from notifications where user_id='${uid("msg-o")}' and title like 'This month''s text messages are used up%'`) === "1")
   check("the platform sees the college's month on Dashboard › Messaging", ((await admin("/admin/messaging")).json.usage ?? []).some((u) => u.slug === "msg-college" && u.skipped > 0 && u.sms > 0))
+  const mon = (await admin("/admin/monitoring")).json
+  check("Monitoring has a text messages line", mon?.messages?.sentLastDay >= 4 && mon.messages.skippedLastDay >= 1 && !mon.problems.some((p) => p.key === "messages_failing"), JSON.stringify(mon?.messages))
   // Its own account: no allowance.
   await owner(`${O}/messaging`, { method: "PUT", body: { mode: "own", own: { sid: OWN_SID, authToken: "", smsFrom: "+15005550007", whatsappFrom: "" } } })
   await notice("From our own account")

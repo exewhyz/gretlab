@@ -405,6 +405,17 @@ export function MonitoringPage() {
         </p>
       </section>
 
+      <section id="messages" className="mt-8 scroll-mt-20">
+        <h2 className="text-title-sm text-ink">Text messages</h2>
+        <p className="text-body-sm text-body" data-testid="messages-line">
+          SMS and WhatsApp in the last day: {h.messages.sentLastDay} sent,{" "}
+          {h.messages.failedLastDay} failed
+          {h.messages.skippedLastDay > 0 &&
+            `, ${h.messages.skippedLastDay} skipped past an allowance`}
+          ; {h.messages.waiting} waiting.
+        </p>
+      </section>
+
       <FileStorage storage={h.storage} canMove={h.can.moveFiles} />
 
       <Alerts alerts={h.alerts} />

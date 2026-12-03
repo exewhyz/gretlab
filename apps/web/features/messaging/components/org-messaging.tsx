@@ -118,14 +118,16 @@ function Form({
             <RadioGroupItem
               value="platform"
               aria-label="GretLab's account"
-              disabled={!data.platform.available}
+              disabled={!data.platform.available || !data.platform.inPlan}
             />
             <span>
               <span className="text-ink">GretLab&apos;s account</span>
               <span className="block text-caption">
-                {data.platform.available
-                  ? `Up to ${u.perStudent} a student a month (${u.allowance} for your ${u.students} students); ${u.used} sent this month.`
-                  : "Not available on this site."}
+                {!data.platform.available
+                  ? "Not available on this site."
+                  : !data.platform.inPlan
+                    ? "Not in your plan: add Text messages under Plan and billing."
+                    : `Up to ${u.perStudent} a student a month (${u.allowance} for your ${u.students} students); ${u.used} sent this month.`}
               </span>
             </span>
           </label>

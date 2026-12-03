@@ -16,6 +16,9 @@ const fine = (over: Partial<HealthInput> = {}): HealthInput => ({
   jobsWaiting: 0,
   jobsOldestSeconds: 0,
   filesNotStored: 0,
+  messagesFailedLastDay: 0,
+  messagesWaiting: 0,
+  messagesOldestSeconds: 0,
   ...over,
 })
 
@@ -133,4 +136,20 @@ test("files that should be in R2 but aren't: it's refusing writes", () => {
       text: "1 finished file couldn't be moved to file storage (R2) for 10 minutes; it's served from the database meanwhile. Check R2's keys and bucket.",
     },
   ])
+})
+
+test("text messages failing or waiting are problems; a few failures are not", () => {
+  assert.deepEqual(healthProblems(fine({ messagesFailedLastDay: 4 })), [])
+  const failing = healthProblems(fine({ messagesFailedLastDay: 5 }))
+  assert.equal(failing[0]?.key, "messages_failing")
+  assert.equal(failing[0]?.level, "warning")
+  assert.deepEqual(
+    healthProblems(fine({ messagesWaiting: 3, messagesOldestSeconds: 600 })),
+    []
+  )
+  const waiting = healthProblems(
+    fine({ messagesWaiting: 3, messagesOldestSeconds: 16 * 60 })
+  )
+  assert.equal(waiting[0]?.key, "messages_waiting")
+  assert.match(waiting[0]!.text, /3 text messages are waiting/)
 })

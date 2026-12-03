@@ -21,6 +21,13 @@ export interface HealthInput {
   jobsOldestSeconds: number
   /** Finished jobs' files still in the database 10 minutes on, with R2 set up (apps/web/lib/storage). */
   filesNotStored: number
+  /**
+   * Text messages (features/messaging) failed in the last day, leaving out what people did
+   * (unsubscribed, a wrong number), and those queued and how long the oldest has waited.
+   */
+  messagesFailedLastDay: number
+  messagesWaiting: number
+  messagesOldestSeconds: number
 }
 
 export type HealthLevel = "critical" | "warning" | "info"
@@ -86,6 +93,20 @@ export function healthProblems(input: HealthInput): HealthProblem[] {
       key: "email_waiting",
       level: "warning",
       text: `${count(input.emailQueued, "email is", "emails are")} waiting; the oldest has waited ${minutes(input.emailOldestSeconds)} minutes. Is the email cron running?`,
+    })
+  }
+  if (input.messagesFailedLastDay >= 5) {
+    out.push({
+      key: "messages_failing",
+      level: "warning",
+      text: `${count(input.messagesFailedLastDay, "text message")} failed in the last day. Check the Twilio accounts on Dashboard › Messaging.`,
+    })
+  }
+  if (input.messagesWaiting > 0 && input.messagesOldestSeconds >= 15 * 60) {
+    out.push({
+      key: "messages_waiting",
+      level: "warning",
+      text: `${count(input.messagesWaiting, "text message is", "text messages are")} waiting; the oldest has waited ${minutes(input.messagesOldestSeconds)} minutes. Is the email cron running?`,
     })
   }
   if (input.webhooksWaiting >= 100) {

@@ -48,7 +48,11 @@ export interface MessagePlan {
 /** What sending for an organization needs, looked up before the notification's transaction. */
 export async function planFor(orgId: string): Promise<MessagePlan | null> {
   const [org] = await getDb()
-    .select({ name: organizations.name, messaging: organizations.messaging })
+    .select({
+      name: organizations.name,
+      messaging: organizations.messaging,
+      planFeatures: organizations.planFeatures,
+    })
     .from(organizations)
     .where(eq(organizations.id, orgId))
   if (!org) return null
@@ -234,6 +238,7 @@ export async function drainMessages(budgetMs = 20_000) {
             .select({
               slug: organizations.slug,
               messaging: organizations.messaging,
+              planFeatures: organizations.planFeatures,
             })
             .from(organizations)
             .where(eq(organizations.id, m.org_id))

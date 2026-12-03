@@ -66,6 +66,17 @@ export async function monitoring() {
       Row[]
     >,
   ])
+  // Text messages (features/messaging): what people did (unsubscribed, a wrong number) isn't a fault.
+  const [texts] = (await db.execute(sql.sql`
+    select
+      count(*) filter (where status in ('sent', 'delivered') and created_at > now() - interval '1 day') as sent,
+      count(*) filter (where status = 'failed' and created_at > now() - interval '1 day'
+        and coalesce(error_code, 0) not in (21610, 21211, 21614)) as failed,
+      count(*) filter (where status = 'skipped' and created_at > now() - interval '1 day') as skipped,
+      count(*) filter (where status = 'queued') as waiting,
+      coalesce(extract(epoch from now() - min(created_at) filter (where status = 'queued')), 0) as oldest
+    from message_outbox
+    where status = 'queued' or created_at > now() - interval '1 day'`)) as unknown as Row[]
   const [emailSent] = (await db.execute(sql.sql`
     select count(*) as n from email_outbox
     where status = 'sent' and sent_at > now() - interval '1 day'`)) as unknown as Row[]
@@ -82,9 +93,19 @@ export async function monitoring() {
     jobsWaiting: background.waiting,
     jobsOldestSeconds: background.oldestSeconds,
     filesNotStored: storageReady() ? Number(files?.files_db ?? 0) : 0,
+    messagesFailedLastDay: Number(texts?.failed ?? 0),
+    messagesWaiting: Number(texts?.waiting ?? 0),
+    messagesOldestSeconds: Math.round(Number(texts?.oldest ?? 0)),
   }
   return {
     problems: healthProblems(numbers),
+    /** SMS and WhatsApp (features/messaging) in the last day, and what's waiting. */
+    messages: {
+      sentLastDay: Number(texts?.sent ?? 0),
+      failedLastDay: numbers.messagesFailedLastDay,
+      skippedLastDay: Number(texts?.skipped ?? 0),
+      waiting: numbers.messagesWaiting,
+    },
     /** Background jobs (features/jobs): waiting, the oldest's wait, failed in the last day. */
     jobs: background,
     /** File storage (lib/storage): set up or not, and where the images are. */

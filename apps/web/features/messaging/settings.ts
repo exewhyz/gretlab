@@ -12,6 +12,7 @@ import {
   DEFAULT_MESSAGE_TEMPLATES,
   MESSAGING_EVENTS,
   messageTemplatesSchema,
+  readPlanFeatures,
   NOTIFICATION_EVENTS,
   templateFor,
   type EventDefinition,
@@ -61,7 +62,7 @@ export type Sender =
 
 /** Whose account sends an organization's messages, or null when none can. */
 export async function senderFor(
-  org: Pick<Organization, "messaging">
+  org: Pick<Organization, "messaging" | "planFeatures">
 ): Promise<Sender | null> {
   const stored = org.messaging ?? {}
   if (stored.mode === "own" && stored.own) {
@@ -81,7 +82,8 @@ export async function senderFor(
   if (stored.mode === "platform") {
     const twilio = platformAccount()
     const settings = await getSettings()
-    if (!twilio || !settings["messaging.enabled"]) return null
+    if (!twilio || !settings["messaging.enabled"] || !planAllows(org))
+      return null
     return {
       account: "platform",
       twilio,
@@ -89,6 +91,15 @@ export async function senderFor(
     }
   }
   return null
+}
+
+/**
+ * Whether the plan includes GretLab's text messages: organizations without plan limits
+ * (planFeatures null) have everything, as with every feature.
+ */
+export function planAllows(org: Pick<Organization, "planFeatures">) {
+  const features = readPlanFeatures(org.planFeatures)
+  return features === null || features.includes("messages")
 }
 
 /** The first moment of this month (UTC), when the allowance starts again. */
@@ -159,6 +170,8 @@ export async function orgMessaging(slug: string, user: User) {
     /** GretLab's account can be chosen here. */
     platform: {
       available: platformAccount() !== null && settings["messaging.enabled"],
+      /** Set up, but not in the organization's plan. */
+      inPlan: planAllows(ctx.org),
     },
     own: stored.own
       ? {
@@ -231,6 +244,12 @@ export async function saveOrgMessaging(
         409,
         "platform_off",
         "GretLab's text messages aren't available here. Use your own Twilio account."
+      )
+    if (!planAllows(ctx.org))
+      throw new ApiError(
+        403,
+        "not_in_plan",
+        "Text messages from GretLab's account aren't in your plan. Add them under Plan and billing, or use your own Twilio account."
       )
   }
   let own = before.own
