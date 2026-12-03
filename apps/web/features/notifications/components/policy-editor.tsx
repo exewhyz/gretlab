@@ -11,7 +11,7 @@ import { FormMessage } from "@/components/form"
 import { Loading, PageTitle } from "@/features/admin/components/shell"
 import { api } from "@/lib/api/client"
 
-type Switch = "inApp" | "email" | "userChoice"
+type Switch = "inApp" | "email" | "userChoice" | "sms" | "whatsapp"
 type Switches = Record<Switch, boolean>
 
 interface Row {
@@ -20,6 +20,8 @@ interface Row {
   description: string
   audience: "students" | "parents" | "staff" | "everyone"
   emailOnly: boolean
+  /** May also go by SMS and WhatsApp. */
+  messaging: boolean
   own: Switches
   locked: Switches
 }
@@ -40,7 +42,11 @@ const COLUMNS: { key: Switch; title: string }[] = [
   { key: "inApp", title: "In the app" },
   { key: "email", title: "Email" },
   { key: "userChoice", title: "People can turn its email off" },
+  { key: "sms", title: "SMS" },
+  { key: "whatsapp", title: "WhatsApp" },
 ]
+
+const TEXT: Switch[] = ["sms", "whatsapp"]
 
 /**
  * Which notifications a level allows: the platform's (Dashboard › Notifications) or an
@@ -117,7 +123,11 @@ export function PolicyEditor({
           ? "Choose what the whole site may send. Each organization then chooses within this: what you turn off here, no organization can turn on."
           : "Choose what this organization sends its members. Anything the platform has turned off is shown as off and can't be changed here."}{" "}
         People choose for themselves in their own notification settings, where
-        you let them.
+        you let them. SMS and WhatsApp are off until switched on, and reach only
+        people who confirmed their number and opted in;{" "}
+        {level === "platform"
+          ? "they're sent from GretLab's account (Dashboard › Messaging) or an organization's own."
+          : "they're sent from the account chosen under Settings › Text messages."}
       </p>
       {!data.mail && (
         <p
@@ -185,6 +195,21 @@ export function PolicyEditor({
                                   <span className="text-caption">
                                     Email only
                                   </span>
+                                ) : TEXT.includes(column.key) &&
+                                  !row.messaging ? (
+                                  <span
+                                    className="text-caption text-muted-foreground"
+                                    aria-label={`${row.label}: not by ${column.title}`}
+                                    title={
+                                      row.event === "parent.updates"
+                                        ? "A parent's copy goes by text when the news it copies does (fees, class notices, marks)."
+                                        : undefined
+                                    }
+                                  >
+                                    {row.event === "parent.updates"
+                                      ? "As the news"
+                                      : "—"}
+                                  </span>
                                 ) : (
                                   <span className="inline-flex flex-col items-center gap-1">
                                     <Checkbox
@@ -199,7 +224,9 @@ export function PolicyEditor({
                                     />
                                     {locked && (
                                       <span className="text-xs text-muted-foreground">
-                                        Off for everyone
+                                        {TEXT.includes(column.key)
+                                          ? "Not allowed"
+                                          : "Off for everyone"}
                                       </span>
                                     )}
                                   </span>
