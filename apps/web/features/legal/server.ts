@@ -9,7 +9,7 @@ import { DEFAULT_SITE, siteSettings } from "@/lib/seo/config"
  */
 
 /** When the privacy policy and terms were last changed (YYYY-MM-DD). */
-export const LEGAL_UPDATED = "2026-12-03"
+export const LEGAL_UPDATED = "2026-12-04"
 
 export interface LegalFacts {
   site: string

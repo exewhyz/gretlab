@@ -156,6 +156,7 @@ export default defineConfig({
                 { label: "Transport", slug: "features/campus/transport" },
                 { label: "Hostel", slug: "features/campus/hostel" },
                 { label: "Fees", slug: "features/campus/fees" },
+                { label: "Staff payroll", slug: "features/campus/payroll" },
               ],
             },
             {

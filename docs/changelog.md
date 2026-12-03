@@ -6,6 +6,19 @@ description: What's new in GretLab, newest first.
 What changed for the people using GretLab, newest first. Fixes and changes that don't show to anyone
 aren't listed.
 
+## 4 December 2026
+
+### Staff payroll
+
+- Pay your staff from GretLab (switch on **Payroll** in Settings › Modules): salary
+  structures, each person's pay, and a month worked out with PF, ESI, professional tax by state
+  and income tax deducted month by month under each person's regime.
+- Unpaid leave and absences reduce pay; any line can be adjusted with a reason. A month is
+  prepared by one person and approved by another, which locks it.
+- After approval, staff find their payslips under **My payslips**, and the office downloads the
+  bank transfer file, the salary register and the PF, ESI, professional tax and TDS summaries.
+  See [Staff payroll](/features/campus/payroll/).
+
 ## 3 December 2026
 
 ### Research records

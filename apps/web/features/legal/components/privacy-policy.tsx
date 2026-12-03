@@ -130,6 +130,16 @@ export function PrivacyPolicy({ facts }: { facts: LegalFacts }) {
               whether the research cell verified them. Your colleagues on a record see it; the
               research cell sees them all.
             </Item>
+            <Item term="Pay">
+              if you&apos;re on the staff of an organization that runs payroll in {site}: your
+              salary structure and amounts, your income tax regime and declared deductions, your
+              gender (for professional tax), your PAN, bank account and IFSC, UAN and ESI number,
+              and each month&apos;s payslip (days paid, earnings, deductions, the employer&apos;s
+              contributions, net pay). PAN, account, UAN and ESI numbers are stored sealed. You see
+              your own payslips; people your organization lets run or see payroll see everyone&apos;s,
+              and the bank and statutory files with full numbers, each download logged. Your
+              organization keeps them for its own records and filings.
+            </Item>
             <Item term="Referrals">
               your referral code and link; which organizations were registered or paid with it,
               and where each is (waiting, active, paying); what you earned from each payment and
@@ -197,6 +207,7 @@ export function PrivacyPolicy({ facts }: { facts: LegalFacts }) {
             <li>To send the emails you&apos;d expect: confirming your address, sign-in codes, password links, security notices, and notifications you can switch off in your notification settings.</li>
             <li>To keep accounts and assessments honest and safe: two-factor sign-in, pausing sign-in after repeated wrong passwords, checking code similarity when a teacher asks, and the exam records above, which are signals for a teacher, not proof.</li>
             <li>To bill organizations that pay for a plan: taking payments, issuing invoices with GST, and reminding those who manage billing before a period ends.</li>
+            <li>For organizations that pay their staff through {site}: working out each month&apos;s pay and deductions, payslips, and the bank and statutory files their office downloads.</li>
             <li>For institutions that collect fees in {site}: keeping each student&apos;s fees and receipts, taking online payments into the institution&apos;s own account, and reminding students and their parents of fees due.</li>
             <li>To fix problems and keep the service running, using error reports and logs.</li>
             <li>To show ads on public practice pages (see <a href="#cookies" className={LINK}>Cookies and ads</a>).</li>
