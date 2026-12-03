@@ -169,6 +169,7 @@ export default defineConfig({
               collapsed: true,
               items: [
                 { label: "Notifications and email", slug: "features/communication/notifications" },
+                { label: "SMS and WhatsApp", slug: "features/communication/text-messages" },
                 { label: "Calendar", slug: "features/communication/calendar" },
                 { label: "Reports", slug: "features/communication/reports" },
               ],

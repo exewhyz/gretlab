@@ -96,6 +96,13 @@ export function PrivacyPolicy({ facts }: { facts: LegalFacts }) {
               Razorpay, and we keep only its reference. The institution&apos;s staff who manage
               fees for your classes see them, and so do your linked parents, who can also pay.
             </Item>
+            <Item term="Text messages">
+              if you add a mobile number for SMS or WhatsApp: the number (kept encrypted), when you
+              confirmed it and when you switched each on (your consent), and the messages sent to
+              it (what they said, whose account sent them, and whether they were delivered). You
+              can switch either off, or remove the number, under Notification settings, or reply
+              STOP. Phone numbers in student records are never used for messages.
+            </Item>
             <Item term="University registration and results">
               if your college is affiliated to a university in {site}: your registration with the
               university (the program, your admission year, the number it gives you and who
@@ -255,6 +262,7 @@ export function PrivacyPolicy({ facts }: { facts: LegalFacts }) {
             <Item term="Our email provider">sending the emails described above.</Item>
             <Item term="Razorpay">taking payments for organizations&apos; plans, and students&apos; fees into their institution&apos;s own Razorpay account (UPI, cards and net banking), in India.</Item>
             <Item term="GitHub">looking up the commit of a repository link you hand in for a project.</Item>
+            <Item term="Twilio">sending SMS and WhatsApp messages to people who added their number and opted in, and telling us whether they were delivered or someone replied STOP; from our account, or from an institution&apos;s own Twilio account when it chooses one. WhatsApp messages also pass through WhatsApp (Meta).</Item>
             <Item term="Cloudflare">storing and serving files: images in problems and lessons (public, like the pages that show them), and the exports and import reports you download (private, reached only through a link that works for a few minutes). Stored in its Asia-Pacific region. Your images are listed for you by their file names, and only for you.</Item>
           </List>
           <p>
@@ -309,6 +317,7 @@ export function PrivacyPolicy({ facts }: { facts: LegalFacts }) {
             <li>Those counts of how often a network address did something are deleted after a day.</li>
             <li>Emailed sign-in codes last 10 minutes, and password and confirmation links an hour or a day; each works once.</li>
             <li>Records of emails sent are deleted after 7 days, and of emails that failed after 30.</li>
+            <li>Records of SMS and WhatsApp messages are deleted after 90 days; a code texted to confirm a number lasts 10 minutes and works once.</li>
             <li>An enquiry from the contact form is kept so we can follow it up; write to us to have yours deleted.</li>
             <li>Your working copy keeps its latest 2,000 changes per problem and language.</li>
             <li>Exam network addresses are kept until the teacher removes them, which they can do once they no longer need them.</li>

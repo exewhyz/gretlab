@@ -6,6 +6,19 @@ description: What's new in GretLab, newest first.
 What changed for the people using GretLab, newest first. Fixes and changes that don't show to anyone
 aren't listed.
 
+## 3 December 2026
+
+### SMS and WhatsApp
+
+- Students and parents can get some news by SMS or WhatsApp: a child's absence, fees, marks and
+  results, leave decisions, class notices, admission updates and event changes. They add their
+  own number under Notification settings, confirm it with a code, and opt in; replying STOP
+  turns it off.
+- Each event is switched on for SMS and WhatsApp on the Notifications pages (off until then).
+- An organization sends from GretLab's Twilio account (a plan feature, with a monthly allowance
+  per student) or its own Twilio account, with its own registered wording, under Settings ›
+  Text messages. See [SMS and WhatsApp](/features/communication/text-messages/).
+
 ## 27 November 2026
 
 ### Universities and affiliated colleges
