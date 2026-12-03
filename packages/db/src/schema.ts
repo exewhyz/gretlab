@@ -441,6 +441,14 @@ export const contests = pgTable("contests", {
   penaltyMinutes: integer("penalty_minutes").notNull().default(20),
   /** Minutes before the end when others' results stop updating. 0 disables. */
   freezeMinutes: integer("freeze_minutes").notNull().default(0),
+  /**
+   * A placement drive's coding round (features/placements): only that drive's applicants
+   * still in at this round may take part, on top of the audience.
+   */
+  placementDriveId: uuid("placement_drive_id").references((): AnyPgColumn => placementDrives.id, {
+    onDelete: "set null",
+  }),
+  placementRoundId: text("placement_round_id"),
   published: boolean("published").notNull().default(false),
   registrationOpen: boolean("registration_open").notNull().default(true),
   /** null: a platform contest. Otherwise it belongs to this organization. */
@@ -1868,6 +1876,130 @@ export const webauthnChallenges = pgTable("webauthn_challenges", {
  * in the notification's transaction, sent after the response and by the cron. The number is
  * sealed. `account` is whose Twilio sends it; GretLab's counts toward the monthly allowance.
  */
+/** A company that recruits at an organization (the placement cell's own list). */
+export const placementCompanies = pgTable(
+  "placement_companies",
+  {
+    id: id(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    website: text("website").notNull().default(""),
+    sector: text("sector").notNull().default(""),
+    /** The recruiter's name, email and phone: the placement office's only. */
+    contact: text("contact").notNull().default(""),
+    notes: text("notes").notNull().default(""),
+    createdAt: createdAt(),
+  },
+  (table) => [uniqueIndex("placement_companies_name").on(table.orgId, sql`lower(${table.name})`)]
+)
+
+export interface PlacementRound {
+  id: string
+  name: string
+  kind: "contest" | "recorded"
+  /** A contest round: the contest made for it, and its cut-off (a score and/or the top N). */
+  contestId?: string | null
+  minScore?: number | null
+  top?: number | null
+}
+
+/** A company's drive: who may apply, what it pays, and its rounds. */
+export const placementDrives = pgTable(
+  "placement_drives",
+  {
+    id: id(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => placementCompanies.id),
+    title: text("title").notNull(),
+    role: text("role").notNull().default(""),
+    kind: text("kind").$type<"full_time" | "internship">().notNull().default("full_time"),
+    /** Lakh a year (CTC). */
+    ctc: doublePrecision("ctc").notNull().default(0),
+    /** An internship's stipend a month, in rupees. */
+    stipend: integer("stipend"),
+    location: text("location").notNull().default(""),
+    description: text("description").notNull().default(""),
+    opensAt: timestamp("opens_at", { withTimezone: true }).notNull(),
+    closesAt: timestamp("closes_at", { withTimezone: true }).notNull(),
+    /** Classes (groups) it's for; none: everyone eligible otherwise. */
+    audience: jsonb("audience").$type<string[]>().notNull().default([]),
+    passingYear: integer("passing_year"),
+    minCgpa: doublePrecision("min_cgpa"),
+    maxBacklogs: integer("max_backlogs"),
+    rounds: jsonb("rounds").$type<PlacementRound[]>().notNull().default([]),
+    status: text("status").$type<"draft" | "open" | "closed" | "completed">().notNull().default("draft"),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("placement_drives_org").on(table.orgId, table.status)]
+)
+
+/** A student's application to a drive, the round it's in, and each round's result. */
+export const placementApplications = pgTable(
+  "placement_applications",
+  {
+    id: id(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    driveId: uuid("drive_id")
+      .notNull()
+      .references(() => placementDrives.id, { onDelete: "cascade" }),
+    studentId: uuid("student_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    status: text("status")
+      .$type<"in_process" | "not_selected" | "selected" | "offered" | "accepted" | "declined" | "withdrawn">()
+      .notNull()
+      .default("in_process"),
+    round: integer("round").notNull().default(0),
+    /** By round id: cleared or not, and a contest round's score. */
+    results: jsonb("results")
+      .$type<Record<string, { passed: boolean; score?: number | null }>>()
+      .notNull()
+      .default({}),
+    /** The offer, once made: lakh a year (or the stipend), the day, a note. */
+    offerCtc: doublePrecision("offer_ctc"),
+    offeredOn: text("offered_on"),
+    offerNote: text("offer_note").notNull().default(""),
+    appliedAt: timestamp("applied_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("placement_applications_once").on(table.driveId, table.studentId),
+    index("placement_applications_student").on(table.orgId, table.studentId),
+  ]
+)
+
+/** A student's placement profile at an organization: résumé, skills, opting out, a CGPA set by hand. */
+export const placementProfiles = pgTable(
+  "placement_profiles",
+  {
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    resumeUrl: text("resume_url").notNull().default(""),
+    skills: text("skills").notNull().default(""),
+    note: text("note").notNull().default(""),
+    optedOut: boolean("opted_out").notNull().default(false),
+    /** Set by the placement office when the system has no CGPA for the student. */
+    cgpaOverride: doublePrecision("cgpa_override"),
+    passingYear: integer("passing_year"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.orgId, table.userId] })]
+)
+
 export const messageOutbox = pgTable(
   "message_outbox",
   {

@@ -406,6 +406,16 @@ export const ORG_NAV: NavItem[] = [
     wholeOrg: true,
   },
   {
+    key: "placements",
+    label: "Placements",
+    path: "/placements",
+    group: "Academics",
+    anyOf: ["placement.drives", "placement.view"],
+    orgTypes: ["college", "university"],
+    module: "placement",
+    wholeOrg: true,
+  },
+  {
     key: "university-oversight",
     label: "Oversight",
     path: "/oversight",

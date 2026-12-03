@@ -50,6 +50,7 @@ export const college = {
     "hostel",
     "events",
     "finance",
+    "placement",
   ],
   defaults: [
     "coding",

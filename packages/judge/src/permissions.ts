@@ -127,6 +127,12 @@ export const PERMISSIONS = {
       "Fee heads and plans, collecting fees, concessions and fee reports (Fees module). Grant this, or the finer actions under it.",
     module: "Fees",
   },
+  "placement.manage": {
+    label: "Run placements",
+    description:
+      "Companies, drives, rounds, offers, recruiter exports and the placement record (Placements module). Grant this, or the finer actions under it.",
+    module: "Placements",
+  },
   "library.manage": {
     label: "Run the library",
     description:
@@ -549,6 +555,19 @@ export const PERMISSIONS = {
     description: "Each affiliated college's students, registrations, attendance figures, marks and results. Never their fees, parents or staff.",
     module: "University",
     parent: "university.manage",
+  },
+  "placement.drives": {
+    label: "Run drives",
+    description:
+      "Companies, drives and their eligibility, rounds and shortlists, offers, and exports for recruiters. Organization-wide.",
+    module: "Placements",
+    parent: "placement.manage",
+  },
+  "placement.view": {
+    label: "See placements",
+    description: "Drives, applicants and the placement record, read only. Organization-wide.",
+    module: "Placements",
+    parent: "placement.manage",
   },
   "fees.setup": {
     label: "Set up fees",

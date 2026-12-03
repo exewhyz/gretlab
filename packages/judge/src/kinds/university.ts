@@ -54,6 +54,7 @@ export const university = {
     "hostel",
     "events",
     "finance",
+    "placement",
     "affiliation",
   ],
   defaults: [

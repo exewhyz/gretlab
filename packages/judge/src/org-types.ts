@@ -137,6 +137,12 @@ export const MODULES = {
       "Colleges affiliated to the university: approving them, a common syllabus, registering their students, university exams and results, shared content and an overview of each college.",
     ready: true,
   },
+  placement: {
+    label: "Placements",
+    description:
+      "The placement cell: companies and drives, eligibility by class, CGPA and backlogs, applications, rounds (a GretLab contest for the coding test), offers, recruiter exports and the placement record.",
+    ready: true,
+  },
   finance: {
     label: "Fees and payments",
     description:

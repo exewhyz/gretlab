@@ -133,6 +133,7 @@ suite referrals http://localhost:3100
 suite fees http://localhost:3100
 suite university http://localhost:3100
 suite messaging http://localhost:3100
+suite placements http://localhost:3100
 suite rate-limits http://localhost:3100
 suite csp http://localhost:3100
 suite links http://localhost:3100
