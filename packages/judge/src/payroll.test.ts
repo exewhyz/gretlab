@@ -7,6 +7,7 @@ import {
   incomeTax,
   monthlyTds,
   monthsLeftInYear,
+  payrollLine,
   payrollYear,
   pfFor,
   professionalTax,
@@ -282,4 +283,125 @@ test("starting rules are never checked: nobody runs payroll until staff confirm 
   assert.equal(r.pf.wageCeiling, 15000)
   assert.equal(professionalTax(r.pt.Karnataka, 30000, 2, "male"), 300)
   assert.equal(professionalTax(r.pt.Delhi, 30000, 5, "male"), 0)
+})
+
+test("a person's month: unpaid days, PF, ESI, professional tax, TDS and net pay", () => {
+  const structure: SalaryComponent[] = [
+    {
+      key: "basic",
+      name: "Basic",
+      type: "earning",
+      calc: "fixed",
+      pf: true,
+      esi: true,
+      taxable: true,
+      prorated: true,
+    },
+    {
+      key: "hra",
+      name: "HRA",
+      type: "earning",
+      calc: "percent_of_basic",
+      percent: 40,
+      pf: false,
+      esi: true,
+      taxable: true,
+      prorated: true,
+    },
+    {
+      key: "canteen",
+      name: "Canteen",
+      type: "deduction",
+      calc: "fixed",
+      pf: false,
+      esi: false,
+      taxable: false,
+      prorated: false,
+    },
+  ]
+  const karnataka: PtTable = {
+    basis: "monthly",
+    slabs: [
+      { from: 0, amount: 0 },
+      { from: 25000, amount: 200, february: 300 },
+    ],
+  }
+  const line = payrollLine({
+    rules: { ...rules, pt: { Karnataka: karnataka } },
+    structure,
+    amounts: { basic: 60000, canteen: 500 },
+    month: "2026-04",
+    unpaidDays: 3,
+    state: "Karnataka",
+    pfBasis: "ceiling",
+    gender: "male",
+    regime: "new",
+    declared: 0,
+    adjustments: [
+      {
+        name: "Arrears",
+        type: "earning",
+        amount: 4000,
+        reason: "March increment",
+      },
+    ],
+    sofar: { taxable: 0, tds: 0 },
+  })
+  // April has 30 days; 3 unpaid: Basic 54,000, HRA 21,600; plus ₹4,000 arrears.
+  assert.equal(line.payableDays, 27)
+  assert.equal(line.gross, 79600)
+  assert.deepEqual(line.pf, {
+    wage: 15000,
+    employee: 1800,
+    employer: 1800,
+    eps: 1250,
+    epf: 550,
+  })
+  assert.equal(line.esi.covered, false)
+  assert.equal(line.pt, 200)
+  // The year projected: the regular 75,600 for the 12 months left, plus the arrear once:
+  // 9,11,200 before the standard deduction; under the rebate limit, so no TDS.
+  assert.equal(line.projected.annualTaxable, 911200)
+  assert.equal(line.tds, 0)
+  assert.equal(line.deductions, 500 + 1800 + 200)
+  assert.equal(line.net, 79600 - 2500)
+})
+
+test("TDS once the projected year is over the rebate limit, after a raise", () => {
+  const structure: SalaryComponent[] = [
+    {
+      key: "basic",
+      name: "Basic",
+      type: "earning",
+      calc: "fixed",
+      pf: true,
+      esi: true,
+      taxable: true,
+      prorated: true,
+    },
+  ]
+  const line = payrollLine({
+    rules,
+    structure,
+    amounts: { basic: 150000 },
+    month: "2026-10",
+    unpaidDays: 0,
+    state: "",
+    pfBasis: "ceiling",
+    gender: "",
+    regime: "new",
+    declared: 0,
+    adjustments: [],
+    // April to September at ₹1,00,000, with ₹30,000 deducted so far.
+    sofar: { taxable: 600000, tds: 30000 },
+  })
+  // October to March at ₹1,50,000: 6,00,000 + 9,00,000 = 15,00,000 for the year.
+  assert.equal(line.projected.annualTaxable, 1500000)
+  const tax = incomeTax(
+    1500000,
+    { regime: "new", declared: 0 },
+    rules.tax
+  ).total
+  assert.equal(line.projected.annualTax, tax)
+  assert.equal(line.tds, monthlyTds(tax, 30000, 6))
 })

@@ -432,3 +432,123 @@ export const STARTING_PAYROLL_RULES: z.infer<typeof payrollRulesSettingSchema> =
     "2025-26": startingRules(),
     "2026-27": startingRules(),
   }
+
+export interface Adjustment {
+  name: string
+  type: "earning" | "deduction"
+  amount: number
+  reason: string
+}
+
+/** Days in a month ("2026-04"). */
+export function daysInMonth(month: string) {
+  const [y, m] = month.split("-").map(Number) as [number, number]
+  return new Date(Date.UTC(y, m, 0)).getUTCDate()
+}
+
+/**
+ * One person's month: earnings prorated for unpaid days, hand adjustments, PF and ESI (employee
+ * and employer), professional tax, and TDS from the year projected (taxable pay so far, the
+ * regular monthly pay for the months left, one-off adjustments once), less TDS already deducted.
+ */
+export function payrollLine(input: {
+  rules: PayrollRules
+  structure: SalaryComponent[]
+  amounts: Record<string, number>
+  month: string
+  unpaidDays: number
+  state: string
+  pfBasis: "ceiling" | "full"
+  gender: string
+  regime: "new" | "old"
+  declared: number
+  adjustments: Adjustment[]
+  /** This financial year's earlier approved months. */
+  sofar: { taxable: number; tds: number }
+}) {
+  const days = daysInMonth(input.month)
+  const payableDays = Math.max(0, days - input.unpaidDays)
+  const parts = componentAmounts(input.structure, input.amounts)
+  const earnings: { key: string; name: string; amount: number }[] = []
+  const fixedDeductions: { key: string; name: string; amount: number }[] = []
+  let pfWage = 0
+  let esiWage = 0
+  let taxableRegular = 0
+  for (const c of input.structure) {
+    const full = parts[c.key] ?? 0
+    const amount = c.prorated ? prorate(full, payableDays, days) : full
+    if (c.type === "earning") {
+      earnings.push({ key: c.key, name: c.name, amount })
+      if (c.pf) pfWage += amount
+      if (c.esi) esiWage += amount
+      if (c.taxable) taxableRegular += amount
+    } else fixedDeductions.push({ key: c.key, name: c.name, amount })
+  }
+  const extraEarnings = input.adjustments.filter((a) => a.type === "earning")
+  const extraDeductions = input.adjustments.filter(
+    (a) => a.type === "deduction"
+  )
+  const oneOff = extraEarnings.reduce((s, a) => s + a.amount, 0)
+  const gross = earnings.reduce((s, e) => s + e.amount, 0) + oneOff
+  const pf = pfFor(pfWage, input.rules.pf, input.pfBasis)
+  const esi = esiFor(gross, esiWage + oneOff, input.rules.esi)
+  const monthNumber = Number(input.month.slice(5, 7))
+  const pt = professionalTax(
+    input.rules.pt[input.state],
+    gross,
+    monthNumber,
+    input.gender
+  )
+  const monthsLeft = monthsLeftInYear(monthNumber)
+  const annualTaxable =
+    input.sofar.taxable + taxableRegular * monthsLeft + oneOff
+  const annualTax = incomeTax(
+    annualTaxable,
+    { regime: input.regime, declared: input.declared },
+    input.rules.tax
+  ).total
+  const tds = monthlyTds(annualTax, input.sofar.tds, monthsLeft)
+  const deductions =
+    fixedDeductions.reduce((s, d) => s + d.amount, 0) +
+    extraDeductions.reduce((s, a) => s + a.amount, 0) +
+    pf.employee +
+    esi.employee +
+    pt +
+    tds
+  return {
+    days,
+    payableDays,
+    earnings: [
+      ...earnings,
+      ...extraEarnings.map((a) => ({
+        key: "adjustment",
+        name: a.name,
+        amount: a.amount,
+      })),
+    ],
+    deductionLines: [
+      ...fixedDeductions,
+      ...extraDeductions.map((a) => ({
+        key: "adjustment",
+        name: a.name,
+        amount: a.amount,
+      })),
+      { key: "pf", name: "Provident fund", amount: pf.employee },
+      ...(esi.covered
+        ? [{ key: "esi", name: "ESI", amount: esi.employee }]
+        : []),
+      ...(pt ? [{ key: "pt", name: "Professional tax", amount: pt }] : []),
+      ...(tds ? [{ key: "tds", name: "Income tax (TDS)", amount: tds }] : []),
+    ],
+    pf,
+    esi,
+    pt,
+    tds,
+    /** This month's taxable pay, for the next months' projection. */
+    taxable: taxableRegular + oneOff,
+    projected: { annualTaxable, annualTax },
+    gross,
+    deductions,
+    net: gross - deductions,
+  }
+}

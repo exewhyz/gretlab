@@ -233,6 +233,34 @@ export const KINDS = {
     },
   },
   /**
+   * A month's payroll (features/payroll/runs.ts), 100 staff a step in id order; the last step
+   * drops lines for anyone no longer paid, adds up the totals and marks the month prepared.
+   */
+  "payroll.prepare": {
+    label: "Preparing payroll",
+    leaseMs: 3 * 60_000,
+    async step(_tx, job) {
+      const input = job.input as { runId: string }
+      const after =
+        (job.cursor as { after?: string | null } | null)?.after ?? null
+      if (!job.orgId) throw new Error("Payroll needs an organization")
+      const { preparePart } = await import("@/features/payroll/runs")
+      const part = await preparePart(job.orgId, input.runId, after)
+      const progress = job.progress + part.seen
+      return {
+        cursor: { after: part.next },
+        progress,
+        total: Math.max(part.total, progress),
+        done: part.done,
+        result: part.done
+          ? {
+              summary: `${progress} ${progress === 1 ? "person" : "people"} prepared.`,
+            }
+          : undefined,
+      }
+    },
+  },
+  /**
    * Research records' citation counts from OpenAlex or Crossref (features/research/citations.ts),
    * 30 DOIs a step; started by the research cell, or weekly by the cron (no starter).
    */

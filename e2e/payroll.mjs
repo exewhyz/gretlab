@@ -105,6 +105,47 @@ try {
   const saved = (await acc(`${P}/settings`, { method: "PUT", body: { state: "Karnataka", pfBasis: "ceiling", payDay: 1, debitAccount: "998877665544" } })).json
   check("the payroll settings are kept, the account paid from sealed", saved?.settings?.state === "Karnataka" && saved.settings.debitAccount === "••••5544" && !psql(`select module_settings::text from organizations where id='${orgId}'`).includes("998877665544"))
 
+  // ---------- a month's run
+  const waitJob = async (who, id) => {
+    for (let i = 0; i < 120; i++) {
+      await new Promise((r) => setTimeout(r, 250))
+      const j = (await who(`/jobs/${id}`)).json
+      if (j?.status === "done" || j?.status === "failed") return j
+    }
+    return null
+  }
+  check("a month whose year has no rules is refused", (await acc(`${P}/runs`, { body: { month: "2029-04" } })).json?.error?.code === "no_rules")
+  check("…and one whose rules aren't checked yet", (await acc(`${P}/runs`, { body: { month: "2027-05" } })).json?.error?.code === "rules_unchecked")
+  check("a teacher can't prepare payroll", (await teacher(`${P}/runs`, { body: { month: "2026-04" } })).status === 403)
+  // The teacher took two days' unpaid leave and was absent a day in April.
+  psql(`insert into leave_requests(org_id,user_id,kind,type,starts_on,ends_on,days,status) values ('${orgId}','${uid("pay-t")}','staff','unpaid','2026-04-06','2026-04-07',2,'approved')`)
+  psql(`insert into staff_attendance(org_id,user_id,day,status) values ('${orgId}','${uid("pay-t")}','2026-04-15','absent')`)
+  const april = (await acc(`${P}/runs`, { body: { month: "2026-04" } })).json
+  const aprilJob = await waitJob(acc, april?.job)
+  check("the accountant prepares April in the background", aprilJob?.status === "done" && aprilJob.result?.summary === "1 person prepared.", JSON.stringify(aprilJob).slice(0, 300))
+  const run = (await acc(`${P}/runs/${april.run.id}`)).json
+  const t = run?.items?.find((l) => l.userId === uid("pay-t"))
+  check("…the teacher paid for 27 of 30 days (two days' unpaid leave and an absence)", t?.payableDays === 27 && t.unpaidDays === 3, JSON.stringify(t).slice(0, 200))
+  check("…earnings prorated: gross ₹59,220", t?.gross === 59220)
+  check("…PF on wages capped at the year's ceiling (₹25,000), the pension share on ₹15,000", t?.detail?.pfEmployee === 3000 && t.detail.employer.pf === 3000 && t.detail.employer.eps === 1250 && t.detail.employer.epf === 1750, JSON.stringify(t?.detail?.employer))
+  check("…not covered by ESI over ₹21,000; Karnataka's professional tax; no TDS under ₹12 lakh", t?.detail?.esiCovered === false && t.detail.pt === 200 && t.tds === 0)
+  check("…net pay ₹55,520", t?.deductions === 3700 && t.net === 55520)
+  check("the month's totals", run?.run?.status === "prepared" && run.run.totals.staff === 1 && run.run.totals.gross === 59220 && run.run.totals.net === 55520, JSON.stringify(run?.run?.totals))
+  const adjusted = await acc(`${P}/runs/${april.run.id}/lines/${uid("pay-t")}`, { method: "PUT", body: { adjustments: [{ name: "Bonus", type: "earning", amount: 10000, reason: "Results" }] } })
+  check("a line is adjusted with a bonus", adjusted.status === 200 && (await acc(`${P}/runs/${april.run.id}?q=pay-t`)).json?.items?.[0]?.net === 65520)
+  check("an adjustment needs a reason", (await acc(`${P}/runs/${april.run.id}/lines/${uid("pay-t")}`, { method: "PUT", body: { adjustments: [{ name: "Bonus", type: "earning", amount: 10, reason: "" }] } })).status === 400)
+  check("the accountant can't approve", (await acc(`${P}/runs/${april.run.id}/approve`, { method: "POST" })).status === 403)
+  await owner(`${P}/runs/${april.run.id}/lines/${uid("pay-t")}`, { method: "PUT", body: { adjustments: [{ name: "Bonus", type: "earning", amount: 10000, reason: "Results" }] } })
+  check("whoever last prepared or adjusted a month can't approve it", (await owner(`${P}/runs/${april.run.id}/approve`, { method: "POST" })).json?.error?.code === "own_run")
+  const approved = (await approver(`${P}/runs/${april.run.id}/approve`, { method: "POST" })).json
+  check("someone else approves it", approved?.status === "approved")
+  check("…and it's locked", (await acc(`${P}/runs/${april.run.id}/lines/${uid("pay-t")}`, { method: "PUT", body: { adjustments: [] } })).json?.error?.code === "approved" && (await acc(`${P}/runs`, { body: { month: "2026-04" } })).json?.error?.code === "approved")
+  check("preparing and approving are in the activity log", Number(psql(`select count(*) from audit_log where org_id='${orgId}' and action in ('payroll.run','payroll.approve')`)) >= 4)
+  const may = (await acc(`${P}/runs`, { body: { month: "2026-05" } })).json
+  await waitJob(acc, may?.job)
+  const mayLine = (await acc(`${P}/runs/${may.run.id}?q=pay-t`)).json?.items?.[0]
+  check("May's tax projection carries April's approved pay, the bonus once", mayLine?.detail?.projected?.annualTaxable === 793020, JSON.stringify(mayLine?.detail?.projected))
+
   // ---------- the page
   const browser = await chromium.launch()
   const errors = []
@@ -129,6 +170,30 @@ try {
     await p.screenshot({ path: SHOTS + "payroll-rules.png", fullPage: true })
     const ap = await open("pay-acc@example.com", 1440)
     await ap.goto(`${BASE}/orgs/pay-college/manage/payroll`)
+    await ap.getByTestId("payroll-run").first().waitFor({ timeout: 30000 })
+    await ap.screenshot({ path: SHOTS + "payroll-months.png", fullPage: true })
+    await ap.getByRole("link", { name: "May 2026" }).click()
+    await ap.getByTestId("payroll-line").first().waitFor({ timeout: 30000 })
+    await ap.getByRole("button", { name: "Adjust pay-t Name" }).click()
+    await ap.getByRole("button", { name: "Add an adjustment" }).click()
+    const dlg = ap.getByRole("dialog")
+    await dlg.getByLabel("Name").fill("Canteen recovery")
+    await dlg.getByLabel("Is").selectOption("deduction")
+    await dlg.getByLabel("Amount (₹)").fill("750")
+    await dlg.getByLabel("Why").fill("Old dues")
+    await dlg.getByRole("button", { name: "Save" }).click()
+    await dlg.waitFor({ state: "hidden", timeout: 15000 })
+    check("a line is adjusted from the month's page", (await acc(`${P}/runs/${may.run.id}?q=pay-t`)).json?.items?.[0]?.adjustments?.[0]?.amount === 750)
+    await ap.screenshot({ path: SHOTS + "payroll-month.png", fullPage: true })
+    const apr = await open("pay-ap@example.com", 1440)
+    await apr.goto(`${BASE}/orgs/pay-college/manage/payroll/runs/${may.run.id}`)
+    await apr.getByTestId("payroll-line").first().waitFor({ timeout: 30000 })
+    await apr.getByRole("button", { name: "Approve", exact: true }).click()
+    await apr.getByRole("alertdialog").getByRole("button", { name: "Approve and lock" }).click()
+    await apr.getByText("Approved. The month is locked.").first().waitFor({ timeout: 15000 })
+    check("the approver approves May from the page", psql(`select status from payroll_runs where id='${may.run.id}'`) === "approved")
+    await ap.goto(`${BASE}/orgs/pay-college/manage/payroll`)
+    await ap.getByRole("tab", { name: "Staff pay" }).click()
     await ap.getByTestId("payroll-staff").first().waitFor({ timeout: 30000 })
     check("Payroll is in the accountant's sidebar", await ap.getByRole("link", { name: "Payroll", exact: true }).first().isVisible())
     await ap.getByRole("button", { name: "Set pay-ap Name's pay" }).click()
@@ -142,8 +207,8 @@ try {
     await ap.getByTestId("salary-structure").first().waitFor({ timeout: 15000 })
     await ap.screenshot({ path: SHOTS + "payroll-structures.png", fullPage: true })
     const aphone = await open("pay-acc@example.com", 390)
-    await aphone.goto(`${BASE}/orgs/pay-college/manage/payroll`)
-    await aphone.getByTestId("payroll-staff").first().waitFor({ timeout: 30000 })
+    await aphone.goto(`${BASE}/orgs/pay-college/manage/payroll/runs/${may.run.id}`)
+    await aphone.getByTestId("payroll-line").first().waitFor({ timeout: 30000 })
     check("payroll on a phone, without sideways scrolling", await aphone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1))
     const phone = await open("admin@example.com", 390)
     await phone.goto(`${BASE}/admin/payroll-rules`)

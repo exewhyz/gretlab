@@ -43,6 +43,8 @@ import { api } from "@/lib/api/client"
 import type { ApiResult } from "@/lib/api/types"
 import { useDebounced } from "@/lib/use-debounced"
 
+import { RunsTab } from "./runs"
+
 type Structures = ApiResult<typeof listStructures>
 type Structure = Structures["structures"][number]
 type Staff = ApiResult<typeof listStaffPay>
@@ -56,12 +58,16 @@ export function PayrollPage({ slug }: { slug: string }) {
   return (
     <div className="grid min-w-0 gap-4 *:min-w-0">
       <PageTitle>Payroll</PageTitle>
-      <Tabs defaultValue="staff" className="min-w-0">
+      <Tabs defaultValue="runs" className="min-w-0">
         <TabsList>
+          <TabsTrigger value="runs">Months</TabsTrigger>
           <TabsTrigger value="staff">Staff pay</TabsTrigger>
           <TabsTrigger value="structures">Structures</TabsTrigger>
           <TabsTrigger value="settings">Settings</TabsTrigger>
         </TabsList>
+        <TabsContent value="runs" className="min-w-0 pt-4">
+          <RunsTab slug={slug} />
+        </TabsContent>
         <TabsContent value="staff" className="min-w-0 pt-4">
           <StaffTab slug={slug} />
         </TabsContent>
