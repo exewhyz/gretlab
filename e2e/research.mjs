@@ -122,7 +122,7 @@ try {
   check("a DOI is recorded once in the college", (await t2(`${R}/mine`, { body: { kind: "journal", title: "The same paper", doi: "https://doi.org/10.1145/3368089.3409758" } })).json?.error?.code === "duplicate_doi")
   const t2mine = (await t2(`${R}/mine`)).json
   check("a co-author sees the shared record among theirs", t2mine?.records?.length === 1 && t2mine.records[0].id === paper.id && t2mine.records[0].people.length === 2, JSON.stringify(t2mine?.records).slice(0, 200))
-  check("a co-author must be a member here", (await t1(`${R}/mine`, { body: { kind: "book", title: "A book", coAuthors: [uid("res-o").replace(/.$/, "0")] } })).json?.error?.code === "bad_coauthor")
+  check("a co-author must be a member here", (await t1(`${R}/mine`, { body: { kind: "book", title: "A book", coAuthors: [crypto.randomUUID()] } })).json?.error?.code === "bad_coauthor")
   const patent = await t1(`${R}/mine`, { body: { kind: "patent", title: "A judging sandbox", year: 2025, details: { number: "202541012345", status: "published", filedOn: "2025-01-10", publishedOn: "2025-07-04" } } })
   check("a patent with its number, status and dates", patent.status === 200 && patent.json.details.status === "published", JSON.stringify(patent.json).slice(0, 200))
   check("a project needs its funding agency", (await t1(`${R}/mine`, { body: { kind: "project", title: "AI tutor", details: { agency: "", agencyType: "government", role: "pi" } } })).status === 400)
