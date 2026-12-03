@@ -175,39 +175,6 @@ export function cutoff(
   return new Set(kept.map((s) => s.id))
 }
 
-const round1 = (n: number) => Math.round(n * 10) / 10
-
-/**
- * The placement record for a set of students: who was eligible, who's placed (an offer standing),
- * how many offers, and the highest, median and average of each placed student's best package.
- */
-export function placementFigures(
-  students: { eligible: boolean; offers: number[] }[]
-) {
-  const eligible = students.filter((s) => s.eligible).length
-  const best = students
-    .filter((s) => s.offers.length > 0)
-    .map((s) => Math.max(...s.offers))
-    .sort((a, b) => a - b)
-  const median =
-    best.length === 0
-      ? null
-      : best.length % 2
-        ? best[(best.length - 1) / 2]!
-        : (best[best.length / 2 - 1]! + best[best.length / 2]!) / 2
-  return {
-    eligible,
-    placed: best.length,
-    placedPercent: eligible > 0 ? round1((best.length / eligible) * 100) : null,
-    offers: students.reduce((n, s) => n + s.offers.length, 0),
-    highest: best.length ? best[best.length - 1]! : null,
-    median: median === null ? null : Math.round(median * 100) / 100,
-    average: best.length
-      ? Math.round((best.reduce((a, b) => a + b, 0) / best.length) * 100) / 100
-      : null,
-  }
-}
-
 /**
  * Who cleared a recorded round, pasted or from a CSV: admission numbers or emails, any number
  * to a line, split by commas, tabs or spaces; quotes dropped, compared in lower case, each once.

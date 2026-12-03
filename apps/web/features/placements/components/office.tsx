@@ -43,6 +43,7 @@ import type { ApiResult } from "@/lib/api/types"
 import { formatDate } from "@/lib/format"
 import { orgPages } from "@/lib/paths"
 
+import { RecordTab } from "./office-record"
 import { StudentsTab } from "./office-students"
 
 type Drives = ApiResult<typeof listDrives>
@@ -77,6 +78,7 @@ export function PlacementsOffice({ slug }: { slug: string }) {
           <TabsTrigger value="drives">Drives</TabsTrigger>
           <TabsTrigger value="students">Students</TabsTrigger>
           <TabsTrigger value="companies">Companies</TabsTrigger>
+          <TabsTrigger value="record">Record</TabsTrigger>
           <TabsTrigger value="settings">Offer policy</TabsTrigger>
         </TabsList>
         <TabsContent value="drives" className="pt-4">
@@ -87,6 +89,9 @@ export function PlacementsOffice({ slug }: { slug: string }) {
         </TabsContent>
         <TabsContent value="companies" className="pt-4">
           <CompaniesTab slug={slug} />
+        </TabsContent>
+        <TabsContent value="record" className="pt-4">
+          <RecordTab slug={slug} />
         </TabsContent>
         <TabsContent value="settings" className="pt-4">
           <SettingsTab slug={slug} />

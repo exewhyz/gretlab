@@ -297,6 +297,38 @@ try {
   check("the office records a student's answer for them", (await officer(`${P}/drives/${dream.id}/applicants/${uid("plc-s3")}/decision`, { body: { decision: "decline" } })).json?.status === "declined")
   check("rounds and offers are in the activity log", Number(psql(`select count(*) from audit_log where org_id='${orgId}' and action in ('placement.round','placement.offer')`)) >= 6)
 
+  // ---------- the recruiter's CSV and the placement record
+  const text = async (email, path) => {
+    const res = await fetch(BASE + "/api/v1" + path, { headers: { cookie: `next-auth.session-token=${await session(email)}`, origin: BASE } })
+    return { status: res.status, text: await res.text() }
+  }
+  await s1(`${P}/me`, { method: "PUT", body: { resumeUrl: "https://drive.example/cv.pdf", skills: "=HYPERLINK(\"http://evil\")", note: "", optedOut: false } })
+  psql(`insert into student_records(org_id,user_id,admission_no,admitted_on) values ('${orgId}','${uid("plc-s1")}','PLC001','2023-07-01') on conflict do nothing`)
+  const plain = await text("plc-po@example.com", `${A}/export`)
+  const head = plain.text.split("\r\n")[0]
+  check("the recruiter's CSV has each applicant with their standing, rounds and offer", plain.status === 200 && head.includes('"CGPA"') && head.includes('"Coding round"') && head.includes('"Offer (LPA)"') && plain.text.includes('"PLC001"') && plain.text.includes('"8.20"') && plain.text.includes('"Cleared (100)"'), plain.text.slice(0, 400))
+  check("…with no phone numbers unless asked", !head.includes("Phone") && (await text("plc-po@example.com", `${A}/export?phone=1`)).text.split("\r\n")[0].includes('"Phone"'))
+  check("…and a formula in a student's own words made safe", plain.text.includes(`"'=HYPERLINK(""http://evil"")"`), plain.text.slice(0, 600))
+  check("…for a round or a status only", (await text("plc-po@example.com", `${A}/export?status=accepted`)).text.trim().split("\r\n").length === 2)
+  check("a teacher can't download it", (await text("plc-t@example.com", `${A}/export`)).status === 403)
+  const exportJob = (await officer(`${A}/export`, { body: { phone: false } })).json?.job
+  let exported = null
+  for (let i = 0; i < 80 && !exported; i++) {
+    await new Promise((r) => setTimeout(r, 250))
+    const j = (await officer(`/jobs/${exportJob}`)).json
+    if (j?.status === "done" || j?.status === "failed") exported = j
+  }
+  check("the CSV is made as a background job for drives of any size", exported?.status === "done" && /3 applicants exported/.test(exported.result?.summary ?? ""), JSON.stringify(exported).slice(0, 300))
+  check("…the same file as the direct download", (await text("plc-po@example.com", `/jobs/${exportJob}/file`)).text === plain.text)
+  check("every download is in the activity log", Number(psql(`select count(*) from audit_log where org_id='${orgId}' and action='placement.export'`)) >= 4 && psql(`select count(*) from audit_log where org_id='${orgId}' and action='placement.export' and summary like '%with phone numbers%'`) === "1")
+  const record = (await officer(`${P}/record?year=2027`)).json
+  const cseRow = record?.branches?.find((b) => b.name === "CSE")
+  check("the placement record of a passing-out year, by branch", record?.year === 2027 && cseRow?.eligible === 2 && cseRow.placed === 1 && cseRow.placedPercent === 50 && cseRow.highest === 14 && cseRow.median === 14 && cseRow.average === 14 && record.total?.placed === 1, JSON.stringify(record).slice(0, 400))
+  check("…with its companies' offers", record?.companies?.[0]?.name === "Acme Systems" && record.companies[0].accepted === 1 && record.companies[0].highest === 14, JSON.stringify(record?.companies))
+  check("…a year without students records nothing", (await officer(`${P}/record?year=2031`)).json?.total === null)
+  check("…and as CSV", /"All","2","2","1","50"/.test((await text("plc-po@example.com", `${P}/record?year=2027&format=csv`)).text))
+  check("a teacher can't see the record", (await teacher(`${P}/record`)).status === 403)
+
   // ---------- the applicants' page
   const browser2 = await chromium.launch()
   try {
@@ -330,6 +362,16 @@ try {
     const wide2 = await ph.evaluate(() => [...document.querySelectorAll("body *")].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1).slice(0, 6).map((e) => `${e.tagName}.${String(e.className).slice(0, 80)} ${Math.round(e.getBoundingClientRect().right)}`))
     check("the applicants on a phone, without sideways scrolling", await ph.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), wide2.join(" | "))
     await ph.screenshot({ path: SHOTS + "placements-applicants-phone.png", fullPage: true })
+    await op.goto(`${BASE}${O}/manage/placements/drives/${rd.id}`)
+    await op.getByRole("button", { name: "Download for the recruiter" }).click()
+    await op.getByRole("dialog").getByRole("button", { name: "Download CSV" }).click()
+    check("the recruiter's CSV downloads from the page, with its progress", await op.getByText(/applicants exported/).first().waitFor({ timeout: 30000 }).then(() => true, () => false))
+    await op.keyboard.press("Escape")
+    await op.goto(`${BASE}${O}/manage/placements`)
+    await op.getByRole("tab", { name: "Record" }).click()
+    await op.getByTestId("record-branch").first().waitFor({ timeout: 30000 })
+    check("the record shows on the office's page", await op.getByText("50%").first().isVisible())
+    await op.screenshot({ path: SHOTS + "placements-record.png", fullPage: true })
     check("no page errors on the applicants' page", errs.length === 0, errs.join(" | "))
   } finally {
     await browser2.close()

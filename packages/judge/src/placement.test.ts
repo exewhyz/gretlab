@@ -7,7 +7,6 @@ import {
   cutoff,
   driveEligibility,
   lakh,
-  placementFigures,
   readPlacementSettings,
 } from "./placement.ts"
 
@@ -178,33 +177,6 @@ test("a cut-off by score, by the top N with ties kept, or both; no score never a
     "d",
   ])
   assert.deepEqual([...cutoff(scores, { minScore: null, top: 0 })], [])
-})
-
-test("the placement record: placed share, highest, median and average", () => {
-  const f = placementFigures([
-    { eligible: true, offers: [12, 6] },
-    { eligible: true, offers: [8] },
-    { eligible: true, offers: [] },
-    { eligible: false, offers: [] },
-  ])
-  assert.deepEqual(f, {
-    eligible: 3,
-    placed: 2,
-    placedPercent: 66.7,
-    offers: 3,
-    highest: 12,
-    median: 10,
-    average: 10,
-  })
-  assert.deepEqual(placementFigures([]), {
-    eligible: 0,
-    placed: 0,
-    placedPercent: null,
-    offers: 0,
-    highest: null,
-    median: null,
-    average: null,
-  })
 })
 
 test("settings read with defaults, and packages in lakh", () => {

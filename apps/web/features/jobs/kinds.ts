@@ -169,6 +169,97 @@ export const KINDS = {
     },
   },
   /**
+   * A placement drive's applicants as CSV for the recruiter (features/placements/record.ts),
+   * 200 at a time: each one's standing reads their results. Checked as the person exporting at
+   * every step.
+   */
+  "placements.csv": {
+    label: "Applicants export",
+    async step(tx, job) {
+      const input = job.input as {
+        slug: string
+        driveId: string
+        query: {
+          round?: number
+          status?:
+            | "in_process"
+            | "selected"
+            | "offered"
+            | "accepted"
+            | "declined"
+            | "not_selected"
+            | "withdrawn"
+          phone: boolean
+        }
+      }
+      const offset = (job.cursor as { offset?: number } | null)?.offset ?? 0
+      const { driveExportPart, EXPORT_PART } =
+        await import("@/features/placements/record")
+      const part = await driveExportPart(
+        input.slug,
+        await starter(job),
+        input.driveId,
+        input.query,
+        offset,
+        EXPORT_PART
+      )
+      await writeFile(
+        tx,
+        job.id,
+        {
+          name: part.filename,
+          contentType: "text/csv; charset=utf-8",
+          text: part.text,
+        },
+        offset === 0
+      )
+      const done = part.next >= part.total
+      return {
+        cursor: { offset: part.next },
+        progress: part.next,
+        total: part.total,
+        done,
+        result: done
+          ? {
+              summary: `${part.total} ${part.total === 1 ? "applicant" : "applicants"} exported.`,
+            }
+          : undefined,
+      }
+    },
+  },
+  /**
+   * When a placement drive first opens, its eligible students are told, 200 students a step in
+   * id order (features/placements/opening.ts); nobody is told twice if a step runs again.
+   */
+  "placements.notify": {
+    label: "Telling eligible students",
+    async step(_tx, job) {
+      const input = job.input as { slug: string; driveId: string }
+      const after =
+        (job.cursor as { after?: string | null } | null)?.after ?? null
+      const { placementContext, driveIn } =
+        await import("@/features/placements/server")
+      const { tellEligiblePart } = await import("@/features/placements/opening")
+      const { ctx } = await placementContext(input.slug, await starter(job))
+      const drive = await driveIn(ctx, input.driveId)
+      const told = (job.cursor as { told?: number } | null)?.told ?? 0
+      const part = await tellEligiblePart(ctx, drive, after)
+      const progress = job.progress + part.seen
+      const total = told + part.told
+      return {
+        cursor: { after: part.next, told: total },
+        progress,
+        total: Math.max(part.total, progress),
+        done: part.done,
+        result: part.done
+          ? {
+              summary: `${total} eligible ${total === 1 ? "student" : "students"} told.`,
+            }
+          : undefined,
+      }
+    },
+  },
+  /**
    * Images kept in the database, copied to R2's public bucket 200 at a time (each step writes
    * the objects, then marks the rows and clears their bytes). Links stay the same: the image's
    * address redirects to wherever it is.

@@ -26,7 +26,9 @@ import {
 } from "@workspace/ui/components/radio-group"
 
 import { Figure, Figures } from "@/components/figures"
+import { JobProgress } from "@/components/job-progress"
 import {
+  Check,
   Field,
   FormMessage,
   SelectInput,
@@ -92,6 +94,7 @@ export function Applicants({
   const [dialog, setDialog] = useState<
     | { kind: "contest" | "cutoff" | "list"; round: Round }
     | { kind: "offer" }
+    | { kind: "export" }
     | null
   >(null)
   if (!data) return <Loading error={error} />
@@ -171,6 +174,14 @@ export function Applicants({
             setPage(1)
           }}
         />
+        {c.applied > 0 && (
+          <Button
+            variant="outline"
+            onClick={() => setDialog({ kind: "export" })}
+          >
+            Download for the recruiter
+          </Button>
+        )}
       </div>
 
       {can && pickable.length > 0 && (
@@ -340,6 +351,14 @@ export function Applicants({
             setDialog(null)
             refresh()
           }}
+        />
+      )}
+      {dialog?.kind === "export" && (
+        <ExportDialog
+          slug={slug}
+          driveId={driveId}
+          rounds={data.rounds}
+          onDone={() => setDialog(null)}
         />
       )}
       {dialog?.kind === "offer" && (
@@ -851,5 +870,96 @@ function Decision({
         Declined
       </Button>
     </span>
+  )
+}
+
+function ExportDialog({
+  slug,
+  driveId,
+  rounds,
+  onDone,
+}: {
+  slug: string
+  driveId: string
+  rounds: Round[]
+  onDone: () => void
+}) {
+  const [which, setWhich] = useState("")
+  const [phone, setPhone] = useState(false)
+  // Made in the background (features/jobs), so a drive of any size downloads.
+  const [job, setJob] = useState<string | null>(null)
+  const start = useMutation({
+    mutationFn: () =>
+      api<{ job: string }>(
+        `/orgs/${slug}/placements/drives/${driveId}/export`,
+        {
+          body: {
+            ...(which.startsWith("round:")
+              ? { round: Number(which.slice(6)) }
+              : which
+                ? { status: which }
+                : {}),
+            phone,
+          },
+        }
+      ),
+    onSuccess: (r) => setJob(r.job),
+  })
+  return (
+    <Dialog open onOpenChange={(open) => !open && onDone()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Download for the recruiter</DialogTitle>
+        </DialogHeader>
+        {job ? (
+          <JobProgress id={job} label="Applicants export" onClose={onDone} />
+        ) : (
+          <div className="grid gap-3">
+            <p className="text-body-sm text-body">
+              A spreadsheet of the applicants: name, email, admission and
+              university numbers, class, CGPA, backlogs, résumé, skills, coding
+              record and each round's result. The download is recorded in the
+              activity log.
+            </p>
+            <Field label="Who">
+              <SelectInput
+                value={which}
+                onChange={(e) => setWhich(e.target.value)}
+              >
+                <option value="">Every applicant</option>
+                {rounds.map((r) => (
+                  <option key={r.id} value={`round:${r.index}`}>
+                    At {r.name}
+                  </option>
+                ))}
+                <option value="selected">Selected</option>
+                <option value="offered">Offer made</option>
+                <option value="accepted">Offer accepted</option>
+              </SelectInput>
+            </Field>
+            <Check
+              checked={phone}
+              onCheckedChange={setPhone}
+              label="Include phone numbers (only if the recruiter needs them)"
+            />
+            {start.error && (
+              <FormMessage
+                message={{ text: start.error.message, kind: "err" }}
+              />
+            )}
+          </div>
+        )}
+        {!job && (
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onDone}>
+              Cancel
+            </Button>
+            <Button disabled={start.isPending} onClick={() => start.mutate()}>
+              Download CSV
+            </Button>
+          </DialogFooter>
+        )}
+      </DialogContent>
+    </Dialog>
   )
 }
