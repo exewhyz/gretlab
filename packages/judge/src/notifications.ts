@@ -264,6 +264,15 @@ export function readOverrides(stored: unknown): PolicyOverrides {
 
 const FIELDS = ["inApp", "email", "userChoice", "sms", "whatsapp"] as const
 
+/** Each switch when a level hasn't set it: on, except messages, which cost money. */
+export const SWITCH_DEFAULTS: EventPolicy = {
+  inApp: true,
+  email: true,
+  userChoice: true,
+  sms: false,
+  whatsapp: false,
+}
+
 /** One level's own switches: on unless that level turned them off. */
 export function levelPolicy(
   overrides: PolicyOverrides,
@@ -271,12 +280,12 @@ export function levelPolicy(
 ): EventPolicy {
   const own = overrides[event] ?? {}
   return {
-    inApp: own.inApp ?? true,
-    email: own.email ?? true,
-    userChoice: own.userChoice ?? true,
+    inApp: own.inApp ?? SWITCH_DEFAULTS.inApp,
+    email: own.email ?? SWITCH_DEFAULTS.email,
+    userChoice: own.userChoice ?? SWITCH_DEFAULTS.userChoice,
     // Messages cost money: off until switched on.
-    sms: own.sms ?? false,
-    whatsapp: own.whatsapp ?? false,
+    sms: own.sms ?? SWITCH_DEFAULTS.sms,
+    whatsapp: own.whatsapp ?? SWITCH_DEFAULTS.whatsapp,
   }
 }
 

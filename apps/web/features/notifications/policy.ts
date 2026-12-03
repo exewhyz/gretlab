@@ -8,6 +8,7 @@ import {
   effectivePolicy,
   NOTIFICATION_EVENT_KEYS,
   readOverrides,
+  SWITCH_DEFAULTS,
   type NotificationEvent,
   type PolicyOverrides,
 } from "@workspace/judge"
@@ -29,14 +30,20 @@ export const PLATFORM_POLICY_KEY = "notifications.policy"
 const CACHE_KEY = "notifications.policy"
 const CACHE_MS = 5000
 
-/** Only what a level turned off; "on" is the default and isn't stored. */
+/**
+ * Only what a level changed from each switch's default (on, but SMS and WhatsApp off), so a
+ * new event, or a new default, reaches every level that didn't choose.
+ */
 export function compactOverrides(overrides: PolicyOverrides): PolicyOverrides {
   const out: PolicyOverrides = {}
   for (const event of NOTIFICATION_EVENT_KEYS) {
-    const off = Object.fromEntries(
-      Object.entries(overrides[event] ?? {}).filter(([, on]) => on === false)
+    const changed = Object.fromEntries(
+      Object.entries(overrides[event] ?? {}).filter(
+        ([key, on]) =>
+          on !== SWITCH_DEFAULTS[key as keyof typeof SWITCH_DEFAULTS]
+      )
     )
-    if (Object.keys(off).length) out[event] = off
+    if (Object.keys(changed).length) out[event] = changed
   }
   return out
 }

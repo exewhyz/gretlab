@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto"
 
+import { drainMessages, tidyMessages } from "@/features/messaging/outbox"
 import { NextResponse, type NextRequest } from "next/server"
 
 import {
@@ -103,6 +104,9 @@ async function handle(request: NextRequest) {
     console.error("[fees]", error)
     return null
   })
+  // SMS and WhatsApp waiting or due again (fee reminders above may have queued some).
+  const texts = await drainMessages(10_000)
+  await tidyMessages().catch(() => {})
   // Rated contests that have ended: their rating changes, once each, oldest first.
   const ratings = await applyDueRatings().catch((error) => {
     console.error("[ratings]", error)
@@ -116,6 +120,7 @@ async function handle(request: NextRequest) {
     jobs,
     plans,
     fees,
+    texts,
     ...(await outboxHealth()),
     digests,
     webhooks: {

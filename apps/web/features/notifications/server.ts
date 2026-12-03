@@ -13,8 +13,11 @@ import {
 import {
   deliveryFor,
   eventOfKind,
+  NOTIFICATION_EVENTS,
   readPreferences,
+  type EventDefinition,
   type EventPolicy,
+  type NotificationEvent,
 } from "@workspace/judge"
 import { after } from "next/server"
 
@@ -27,6 +30,13 @@ import { getSettings } from "@/features/settings/server"
 import { modulesOf } from "@/features/orgs/kinds"
 
 import { mailEnabled } from "./mailer"
+import {
+  drainMessages,
+  planFor,
+  queueMessages,
+  skippedBefore,
+} from "@/features/messaging/outbox"
+
 import { drainOutbox, queueEmails, queueSameEmail } from "./outbox"
 import { policyFor } from "./policy"
 import { orgPages } from "@/lib/paths"
@@ -110,9 +120,11 @@ async function deliver(
   kind: string,
   orgId: string | null,
   people: string[],
-  messages: Message | Message[]
+  messages: Message | Message[],
+  /** A parent's copy goes by text as the event it copies would (fees, marks). */
+  textAs?: NotificationEvent
 ) {
-  const told = { inApp: 0, email: 0 }
+  const told = { inApp: 0, email: 0, sms: 0, whatsapp: 0 }
   if (people.length === 0) return told
   const each = Array.isArray(messages) ? messages.map(clean) : null
   const shared = Array.isArray(messages) ? null : clean(messages)
@@ -121,7 +133,24 @@ async function deliver(
   try {
     const policy = event ? await policyFor(event, orgId) : UNLISTED
     const emailing = policy.email && mailEnabled()
-    if (!policy.inApp && !emailing) return told
+    // SMS and WhatsApp: only for an organization's news, on events that allow it.
+    const textEvent = textAs ?? event
+    const textPolicy =
+      orgId &&
+      textEvent &&
+      (NOTIFICATION_EVENTS[textEvent] as EventDefinition).messaging
+        ? textAs
+          ? await policyFor(textAs, orgId)
+          : policy
+        : null
+    const texting =
+      textPolicy && (textPolicy.sms || textPolicy.whatsapp)
+        ? await planFor(orgId!)
+        : null
+    const hadSkipped =
+      texting && texting.left !== null ? await skippedBefore(orgId!) : 0
+    let skipped = 0
+    if (!policy.inApp && !emailing && !texting) return told
     const site = process.env.NEXTAUTH_URL ?? ""
     const org = emailing && orgId ? await orgName(orgId) : ""
     const compose = (m: ReturnType<typeof clean>) =>
@@ -145,6 +174,19 @@ async function deliver(
                   as m(person, title, body, href)`
         )
         told.inApp = people.length
+      }
+      if (texting && textPolicy && textEvent) {
+        const queued = await queueMessages(tx, {
+          plan: texting,
+          kind,
+          event: textEvent,
+          policy: textPolicy,
+          people,
+          messages: shared ? [shared] : each!,
+        })
+        told.sms = queued.sms
+        told.whatsapp = queued.whatsapp
+        skipped = queued.skipped
       }
       if (!emailing) return
       const found = await tx
@@ -187,11 +229,35 @@ async function deliver(
       }
     })
     if (told.email) afterResponse(() => drainOutbox())
+    if (told.sms || told.whatsapp) afterResponse(() => drainMessages())
+    // The first message past the month's allowance: whoever manages billing hears once.
+    if (skipped && !hadSkipped && orgId)
+      afterResponse(() => tellAllowanceUsed(orgId))
   } catch (error) {
     console.error("[notifications] couldn't store:", error)
-    return { inApp: 0, email: 0 }
+    return { inApp: 0, email: 0, sms: 0, whatsapp: 0 }
   }
   return told
+}
+
+async function tellAllowanceUsed(orgId: string) {
+  // Loaded here: the organizations' code itself calls notify().
+  const { membersWhoCan } = await import("@/features/orgs/server")
+  const [org] = await getDb()
+    .select({ slug: organizations.slug })
+    .from(organizations)
+    .where(eq(organizations.id, orgId))
+  if (!org) return
+  await deliver(
+    "billing",
+    orgId,
+    await membersWhoCan(orgId, "org.billing.manage"),
+    {
+      title: "This month's text messages are used up",
+      body: "Your organization has sent this month's allowance of SMS and WhatsApp from GretLab's account. The bell and email still go; text messages start again next month, or use your own Twilio account under Settings.",
+      href: orgPages(org.slug).manage("/settings"),
+    }
+  )
 }
 
 /**
@@ -206,11 +272,16 @@ export async function notify(userIds: string[], n: NewNotification) {
   const told = await deliver(n.kind, n.orgId ?? null, ids, n)
   const event = eventOfKind(n.kind)
   if (ids.length && n.orgId && event && COPIED_TO_PARENTS.has(event)) {
-    await tellParents(n.orgId, ids, (child) => ({
-      kind: "child_update",
-      title: `${child}: ${n.title}`,
-      body: n.body,
-    }))
+    await tellParents(
+      n.orgId,
+      ids,
+      (child) => ({
+        kind: "child_update",
+        title: `${child}: ${n.title}`,
+        body: n.body,
+      }),
+      event
+    )
   }
   return told
 }
@@ -235,11 +306,16 @@ export async function notifyEach(
   const event = eventOfKind(kind)
   if (orgId && event && COPIED_TO_PARENTS.has(event)) {
     const byStudent = new Map(items.map((i) => [i.userId, i]))
-    await tellParents(orgId, [...byStudent.keys()], (child, studentId) => ({
-      kind: "child_update",
-      title: `${child}: ${byStudent.get(studentId ?? "")?.title ?? ""}`,
-      body: byStudent.get(studentId ?? "")?.body,
-    }))
+    await tellParents(
+      orgId,
+      [...byStudent.keys()],
+      (child, studentId) => ({
+        kind: "child_update",
+        title: `${child}: ${byStudent.get(studentId ?? "")?.title ?? ""}`,
+        body: byStudent.get(studentId ?? "")?.body,
+      }),
+      event
+    )
   }
   return told
 }
@@ -267,7 +343,9 @@ export async function tellParents(
   message: (
     childName: string,
     studentId?: string
-  ) => Omit<NewNotification, "href" | "orgId">
+  ) => Omit<NewNotification, "href" | "orgId">,
+  /** The event copied, so the copy goes by text as it would. */
+  textAs?: NotificationEvent
 ) {
   if (studentIds.length === 0) return
   try {
@@ -306,7 +384,8 @@ export async function tellParents(
       rows.map((r) => {
         const { title, body } = message(r.name ?? r.email, r.studentId)
         return { title, body, href: orgPages(org.slug).child(r.studentId) }
-      })
+      }),
+      textAs
     )
   } catch (error) {
     console.error("[notifications] couldn't tell parents:", error)

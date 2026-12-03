@@ -6,10 +6,15 @@
  * Accounts: GretLab's (Dashboard › Messaging: switched on, an allowance, wording) and an
  * organization's choice (off, GretLab's, or its own Twilio with sealed keys), and test sends.
  * A fake Twilio on :3194 knows GretLab's account (ACe2e) and the college's own, and records
- * every message.
+ * every message. Sending: events off until both the platform and the college switch them on,
+ * a class notice by SMS and WhatsApp to those who opted in (and its copy to a parent), the
+ * person's own choice, delivery reports and STOP (signed, a forged one refused), retries,
+ * Twilio's opt-out code, the allowance on GretLab's account (skipped past it, billing told
+ * once), and the college's own account with no allowance.
  *   node e2e/messaging.mjs http://localhost:3100 /tmp/gretlab-e2e/
  */
 import { execFileSync } from "node:child_process"
+import { createHmac } from "node:crypto"
 import { createServer } from "node:http"
 import { mkdirSync } from "node:fs"
 import { createRequire } from "node:module"
@@ -68,7 +73,7 @@ const cleanup = () => {
   psql(`delete from settings where key like 'messaging.%'`)
 }
 cleanup()
-const people = ["msg-a", "msg-b", "msg-c", "msg-d", "msg-o", "msg-t"]
+const people = ["msg-a", "msg-b", "msg-c", "msg-d", "msg-o", "msg-t", "msg-e"]
 for (const h of people) psql(`insert into users(email,name,role,handle) values ('${h}@example.com','${h} Name','student','${h}')`)
 const uid = (h) => psql(`select id from users where email='${h}@example.com'`)
 const session = (email) => encode({ token: { email }, secret: SECRET })
@@ -173,6 +178,97 @@ try {
   check("…a WhatsApp test without a WhatsApp sender is refused plainly", (await owner(`${O}/messaging/test`, { body: { channel: "whatsapp" } })).status >= 400)
   check("the choices are on the college's activity log, the token only as changed", Number(psql(`select count(*) from audit_log where org_id='${orgId}' and action='org.messaging'`)) >= 4 && !psql(`select string_agg(detail::text, ' ') from audit_log where org_id='${orgId}' and action='org.messaging'`).includes(OWN_TOKEN))
 
+  // ---------- sending
+  const wait = async (test, ms = 15000) => {
+    for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 250))) if (test()) return true
+    return test()
+  }
+  const cron = () => fetch(`${BASE}/api/cron/outbox`, { method: "POST", headers: { authorization: "Bearer e2e-cron-secret-0123456789" } }).then((r) => r.json())
+  const rows = (where = "true") => psql(`select count(*) from message_outbox where org_id='${orgId}' and ${where}`)
+  const verify = async (who, phone, sms, whatsapp) => {
+    await who("/me/messaging/number", { body: { phone } })
+    await who("/me/messaging/verify", { body: { code: codeIn(normalize(phone)) } })
+    await who("/me/messaging", { method: "PUT", body: { sms, whatsapp } })
+  }
+  const normalize = (p) => `+91${p.replace(/\D/g, "").slice(-10)}`
+  const d = await client("msg-d@example.com")
+  for (const h of ["msg-a", "msg-b"]) psql(`update message_numbers set code_sent_at = null where user_id='${uid(h)}'`)
+  psql(`delete from message_numbers where user_id in ('${uid("msg-a")}','${uid("msg-b")}')`)
+  await verify(a, "9876500040", true, true)
+  await verify(b, "9876500041", true, false)
+  await verify(d, "9876500020", true, false)
+  // msg-d is msg-a's parent.
+  await owner(O, { method: "PATCH", body: { modules: { parents: true } } })
+  psql(`insert into guardians(org_id,parent_id,student_id,relation) values ('${orgId}','${uid("msg-d")}','${uid("msg-a")}','mother')`)
+  await owner(`${O}/messaging`, { method: "PUT", body: { mode: "platform" } })
+  const notice = (text) => owner(`${O}/classes/${grp.id}/stream`, { body: { text } })
+  const sentBefore = sent.length
+  await notice("Nothing by text yet")
+  await new Promise((r) => setTimeout(r, 1500))
+  check("events don't go by text until switched on", rows() === "0" && sent.length === sentBefore)
+  await admin("/admin/notifications", { method: "PUT", body: { "class.notice": { sms: true, whatsapp: true } } })
+  await notice("Still nothing by text")
+  await new Promise((r) => setTimeout(r, 1000))
+  check("…nor when only the platform has", rows() === "0")
+  check("the college switches a notice on for SMS and WhatsApp", (await owner(`${O}/notifications`, { method: "PUT", body: { "class.notice": { sms: true, whatsapp: true } } })).status === 200)
+  const tpl = (await admin("/admin/messaging")).json.templates
+  await admin("/admin/messaging", { method: "PUT", body: { enabled: true, perStudent: 3, templates: { ...tpl, "class.notice": { sms: "{{org}}: {{title}}. {{body}} {{link}}", contentSid: WA } } } })
+  await notice("Lab moved to Friday")
+  check("a class notice goes out by text", await wait(() => sent.filter((m) => m.Body?.includes("Lab moved") || m.ContentVariables?.includes("Lab moved")).length >= 3), JSON.stringify(sent.slice(-4)))
+  const smsA = lastTo("+919876500040"), waA = lastTo("whatsapp:+919876500040"), smsB = lastTo("+919876500041"), smsD = lastTo("+919876500020")
+  check("…an SMS in the platform's wording, with the link", smsA?.Body?.startsWith("Msg College: ") && smsA.Body.includes("http://localhost:3100/") && smsA.account === "ACe2e", JSON.stringify(smsA))
+  check("…a WhatsApp message from the approved template", waA?.ContentSid === WA && JSON.parse(waA.ContentVariables)["1"] === "Msg College", JSON.stringify(waA))
+  check("…SMS only to someone who opted in to SMS only", Boolean(smsB?.Body?.includes("Lab moved")) && !lastTo("whatsapp:+919876500041"))
+  check("…a parent's copy names the child, on the parent's own number", Boolean(smsD?.Body?.includes("msg-a Name")), JSON.stringify(smsD))
+  check("…nothing to someone without a confirmed number", !sent.some((m) => m.To === "+919876500014" && m.Body?.includes("Lab moved")))
+  check("…and the numbers are stored sealed", !psql(`select string_agg("to", ' ') from message_outbox where org_id='${orgId}'`).includes("9876500040"))
+  await wait(() => rows(`status='sent'`) === "4")
+  check("each is recorded sent, with Twilio's SID", rows(`status='sent' and provider_sid is not null`) === "4", rows(`status='sent'`))
+  // Delivery reports and STOP.
+  const signed = (url, form, token = "e2e-twilio-token") => createHmac("sha1", token).update(url + Object.keys(form).sort().map((k) => k + form[k]).join("")).digest("base64")
+  const callback = (path, form, sig) => fetch(`${BASE}${path}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", "x-twilio-signature": sig ?? signed(`http://localhost:3100${path}`, form) }, body: new URLSearchParams(form) })
+  const statusForm = { MessageSid: smsA.sid, MessageStatus: "delivered", AccountSid: "ACe2e" }
+  check("a forged delivery report is refused", (await callback("/api/twilio/status/platform", statusForm, "bad")).status === 403 && psql(`select status from message_outbox where provider_sid='${smsA.sid}'`) === "sent")
+  check("Twilio's delivery report marks it delivered", (await callback("/api/twilio/status/platform", statusForm)).status === 204 && psql(`select status from message_outbox where provider_sid='${smsA.sid}'`) === "delivered")
+  check("…but not from another account's address", (await callback("/api/twilio/status/msg-college", { MessageSid: smsB.sid, MessageStatus: "delivered" }, signed("http://localhost:3100/api/twilio/status/msg-college", { MessageSid: smsB.sid, MessageStatus: "delivered" }, OWN_TOKEN))).status === 204 && psql(`select status from message_outbox where provider_sid='${smsB.sid}'`) === "sent")
+  const stop = await callback("/api/twilio/inbound/platform", { From: "+919876500041", Body: " stop " })
+  check("replying STOP by SMS turns SMS off", stop.status === 200 && psql(`select sms_on from message_numbers where user_id='${uid("msg-b")}'`) === "f")
+  await callback("/api/twilio/inbound/platform", { From: "whatsapp:+919876500040", Body: "STOP" })
+  check("…and on WhatsApp turns WhatsApp off, SMS stays", psql(`select sms_on || ',' || whatsapp_on from message_numbers where user_id='${uid("msg-a")}'`) === "true,false")
+  check("a forged STOP changes nothing", (await callback("/api/twilio/inbound/platform", { From: "+919876500040", Body: "STOP" }, "bad")).status === 403 && psql(`select sms_on from message_numbers where user_id='${uid("msg-a")}'`) === "t")
+  // A person's own choice.
+  await a("/me/notifications", { method: "PATCH", body: { events: { "class.notice": false } } })
+  await notice("Opted out of notices")
+  await new Promise((r) => setTimeout(r, 1500))
+  check("someone who turned the event off gets no text", !sent.some((m) => m.To === "+919876500040" && m.Body?.includes("Opted out")))
+  await a("/me/notifications", { method: "PATCH", body: { events: { "class.notice": true } } })
+  // Retries and Twilio's opt-out code.
+  refuse["+919876500040"] = { status: 503, code: null, message: "Service unavailable" }
+  await notice("Try again later")
+  check("a temporary failure is tried again later", await wait(() => rows(`status='queued' and attempts=1 and error is not null`) === "1"), rows(`status='queued'`))
+  delete refuse["+919876500040"]
+  psql(`update message_outbox set next_attempt_at = now() where org_id='${orgId}' and status='queued'`)
+  const ran = await cron()
+  check("…and the cron sends it", ran.texts?.sent >= 1 && sent.some((m) => m.To === "+919876500040" && m.Body?.includes("Try again")), JSON.stringify(ran.texts))
+  refuse["+919876500040"] = { status: 400, code: 21610, message: "Attempt to send to unsubscribed recipient" }
+  await notice("After they unsubscribed")
+  check("Twilio's unsubscribed code fails it and turns SMS off", await wait(() => psql(`select sms_on from message_numbers where user_id='${uid("msg-a")}'`) === "f") && rows(`status='failed' and error_code=21610`) === "1")
+  delete refuse["+919876500040"]
+  // The allowance on GretLab's account: three students, one each a month.
+  await admin("/admin/messaging", { method: "PUT", body: { enabled: true, perStudent: 1, templates: { ...tpl, "class.notice": { sms: "{{org}}: {{title}}. {{body}} {{link}}", contentSid: WA } } } })
+  await notice("Past the allowance")
+  check("past the month's allowance, messages are skipped, never sent", await wait(() => rows(`status='skipped'`) !== "0") && !sent.some((m) => m.Body?.includes("Past the allowance")), rows(`status='skipped'`))
+  check("…and whoever manages billing is told", await wait(() => psql(`select count(*) from notifications where user_id='${uid("msg-o")}' and title like 'This month''s text messages are used up%'`) === "1"))
+  await notice("Past it again")
+  await new Promise((r) => setTimeout(r, 1500))
+  check("…once", psql(`select count(*) from notifications where user_id='${uid("msg-o")}' and title like 'This month''s text messages are used up%'`) === "1")
+  check("the platform sees the college's month on Dashboard › Messaging", ((await admin("/admin/messaging")).json.usage ?? []).some((u) => u.slug === "msg-college" && u.skipped > 0 && u.sms > 0))
+  // Its own account: no allowance.
+  await owner(`${O}/messaging`, { method: "PUT", body: { mode: "own", own: { sid: OWN_SID, authToken: "", smsFrom: "+15005550007", whatsappFrom: "" } } })
+  await notice("From our own account")
+  check("on its own account, the college sends past GretLab's allowance", await wait(() => sent.some((m) => m.account === OWN_SID && m.Body?.includes("From our own account"))))
+  check("…from its own sender, with its delivery reports sent to its own address", sent.find((m) => m.Body?.includes("From our own account"))?.StatusCallback === "http://localhost:3100/api/twilio/status/msg-college")
+
   // ---------- the page
   const browser = await chromium.launch()
   const errors = []
@@ -184,21 +280,21 @@ try {
       p.on("pageerror", (e) => errors.push(e.message.slice(0, 200)))
       return p
     }
-    const p = await open("msg-d@example.com", 1440)
+    const p = await open("msg-e@example.com", 1440)
     await p.goto(`${BASE}/notifications`)
     await p.getByTestId("text-messages").waitFor({ timeout: 30000 })
-    await p.getByLabel("Mobile number").fill("98765 00020")
+    await p.getByLabel("Mobile number").fill("98765 00021")
     await p.getByRole("button", { name: "Text me a code" }).click()
     await p.getByLabel("Code").waitFor({ timeout: 15000 })
-    await p.getByLabel("Code").fill(codeIn("+919876500020"))
+    await p.getByLabel("Code").fill(codeIn("+919876500021"))
     await p.getByRole("button", { name: "Confirm" }).click()
     await p.getByTestId("my-number").waitFor({ timeout: 15000 })
-    check("a person confirms their number on Notification settings", (await p.getByTestId("my-number").textContent()) === "+919876500020")
+    check("a person confirms their number on Notification settings", (await p.getByTestId("my-number").textContent()) === "+919876500021")
     await p.getByRole("switch", { name: "SMS" }).click()
     await p.getByText(/You agreed to these messages/).waitFor({ timeout: 15000 })
-    check("…and switches SMS on", psql(`select sms_on from message_numbers where user_id='${uid("msg-d")}'`) === "t")
+    check("…and switches SMS on", psql(`select sms_on from message_numbers where user_id='${uid("msg-e")}'`) === "t")
     await p.screenshot({ path: SHOTS + "messaging-number.png", fullPage: true })
-    const phone = await open("msg-d@example.com", 390)
+    const phone = await open("msg-e@example.com", 390)
     await phone.goto(`${BASE}/notifications`)
     await phone.getByTestId("my-number").waitFor({ timeout: 30000 })
     check("the section on a phone, without sideways scrolling", await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1))

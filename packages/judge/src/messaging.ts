@@ -165,13 +165,13 @@ export const messageTemplatesSchema = z
     "Only events that can go by text message."
   )
 
+/** The SMS wording to start from: the news, its details (cut to fit), and the link. */
+export const DEFAULT_SMS = "{{org}}: {{title}}. {{body}} {{link}}"
+
 /** Plain wording to start from. Each sender registers its own for DLT and edits it to match. */
 export const DEFAULT_MESSAGE_TEMPLATES: Record<string, MessageTemplate> =
   Object.fromEntries(
-    MESSAGING_EVENTS.map((e) => [
-      e,
-      { sms: "{{org}}: {{title}} {{link}}", contentSid: "" },
-    ])
+    MESSAGING_EVENTS.map((e) => [e, { sms: DEFAULT_SMS, contentSid: "" }])
   )
 
 /** The wording for an event: the sender's own, else the default. */
@@ -182,7 +182,7 @@ export function templateFor(
   return (
     templates?.[event] ??
     DEFAULT_MESSAGE_TEMPLATES[event] ?? {
-      sms: "{{org}}: {{title}} {{link}}",
+      sms: DEFAULT_SMS,
       contentSid: "",
     }
   )

@@ -159,7 +159,7 @@ test("message wording: only events that can go by text, only known placeholders,
   )
   assert.equal(
     templateFor({}, "fees.update").sms,
-    "{{org}}: {{title}} {{link}}"
+    "{{org}}: {{title}}. {{body}} {{link}}"
   )
   assert.equal(
     templateFor(
