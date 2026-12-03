@@ -78,7 +78,7 @@ const cleanup = () => {
 }
 cleanup()
 psql(`insert into users(email,name,role) values ('admin@example.com','Admin','admin') on conflict (email) do nothing`)
-const people = ["res-o", "res-t1", "res-t2", "res-s"]
+const people = ["res-o", "res-t1", "res-t2", "res-s", "res-rc"]
 for (const h of people) psql(`insert into users(email,name,role,handle) values ('${h}@example.com','${h === "res-t1" ? "Res Teacher One" : h === "res-t2" ? "Res Teacher Two" : h + " Name"}','student','${h}')`)
 const uid = (h) => psql(`select id from users where email='${h}@example.com'`)
 const session = (email) => encode({ token: { email }, secret: SECRET })
@@ -94,8 +94,8 @@ await admin("/admin/organizations", { body: { name: "Res College", slug: "res-co
 await admin("/admin/organizations", { body: { name: "Res Co", slug: "res-co", type: "company", ownerEmail: "res-o@example.com" } })
 const O = "/orgs/res-college", R = `${O}/research`
 const orgId = psql(`select id from organizations where slug='res-college'`)
-const [owner, t1, t2, student] = await Promise.all(people.map((h) => client(`${h}@example.com`)))
-for (const h of ["res-t1", "res-t2", "res-s"]) psql(`insert into org_members(org_id,user_id,status,joined_via) values ('${orgId}','${uid(h)}','active','created')`)
+const [owner, t1, t2, student, rc] = await Promise.all(people.map((h) => client(`${h}@example.com`)))
+for (const h of ["res-t1", "res-t2", "res-s", "res-rc"]) psql(`insert into org_members(org_id,user_id,status,joined_via) values ('${orgId}','${uid(h)}','active','created')`)
 
 try {
   // ---------- the module and who adds records
@@ -142,6 +142,29 @@ try {
   check("its author deletes one waiting to be verified", (await t1(`${R}/records/${patent.json.id}`, { method: "DELETE" })).status === 200)
   check("every change is in the activity log", Number(psql(`select count(*) from audit_log where org_id='${orgId}' and action='research.record'`)) >= 6)
 
+  // ---------- the research cell
+  const cellRole = (await owner(`${O}/roles`, { body: { name: "Research cell", permissions: ["research.manage"] } })).json
+  await owner(`${O}/members/${uid("res-rc")}/roles`, { body: { roleId: cellRole.id } })
+  check("a teacher can't open the research cell", (await t1(R)).status === 403)
+  const queue = (await rc(R)).json
+  check("the research cell sees every record, those waiting first", queue?.total === 4 && queue.counts.submitted === 4 && queue.items.every((r) => r.status === "submitted"), JSON.stringify(queue?.counts))
+  check("…and searches them by an author's name", (await rc(`${R}?q=${encodeURIComponent("Teacher Two")}`)).json?.total === 1)
+  check("…or filters by kind", (await rc(`${R}?kind=project`)).json?.items?.[0]?.title === "AI tutor for programming")
+  check("a teacher can't verify", (await t1(`${R}/records/${paper.id}/review`, { body: { action: "verify" } })).status === 403)
+  const verified = (await rc(`${R}/records/${paper.id}/review`, { body: { action: "verify" } })).json
+  check("the research cell verifies a record", verified?.status === "verified" && Boolean(verified.verifiedAt))
+  check("…and both authors are told", psql(`select count(*) from notifications where kind='research' and title like 'Verified:%' and user_id in ('${uid("res-t1")}','${uid("res-t2")}')`) === "2")
+  check("returning needs a note", (await rc(`${R}/records/${project.json.id}/review`, { body: { action: "return", note: "" } })).status === 400)
+  const back = (await rc(`${R}/records/${project.json.id}/review`, { body: { action: "return", note: "Attach the sanction letter." } })).json
+  check("…and a record returned carries it to its author", back?.status === "returned" && psql(`select body from notifications where kind='research' and title like 'Returned:%' and user_id='${uid("res-t1")}'`) === "Attach the sanction letter.")
+  check("the author sees why on their page", (await t1(`${R}/mine`)).json?.records?.find((r) => r.id === project.json.id)?.note === "Attach the sanction letter.")
+  const cellEdit = (await rc(`${R}/records/${paper.id}`, { method: "PUT", body: { kind: "journal", title: "Deep learning for code review (extended)", year: 2024, doi: "10.1145/3368089.3409758", indexed: ["scopus"], authors: ["Res Teacher One", "Res Teacher Two"] } })).json
+  check("the research cell's edit keeps it verified and keeps its authors", cellEdit?.status === "verified" && psql(`select count(*) from research_authors where output_id='${paper.id}'`) === "2", JSON.stringify(cellEdit).slice(0, 200))
+  const csvRes = await fetch(`${BASE}/api/v1${R}?format=csv&status=verified`, { headers: { cookie: `next-auth.session-token=${await session("res-rc@example.com")}` } })
+  const csvText = await csvRes.text()
+  check("the list downloads as CSV, filtered", csvRes.status === 200 && csvText.split("\r\n").filter(Boolean).length === 2 && csvText.includes('"Deep learning for code review (extended)"') && csvText.includes("Res Teacher One; Res Teacher Two"), csvText.slice(0, 300))
+  check("reviews and downloads are in the activity log", psql(`select count(*) from audit_log where org_id='${orgId}' and action in ('research.review','research.export')`) === "3")
+
   // ---------- the page
   const browser = await chromium.launch()
   const errors = []
@@ -172,6 +195,19 @@ try {
     await p.getByTestId("research-sheet").waitFor({ state: "detached", timeout: 15000 })
     check("a co-author's save from the page keeps everyone on the record", psql(`select count(*) from research_authors where output_id='${paper.id}'`) === "2")
     await p.screenshot({ path: SHOTS + "research-mine.png", fullPage: true })
+    const cp = await open("res-rc@example.com", 1440)
+    await cp.goto(`${BASE}${O}/manage/research`)
+    await cp.getByTestId("research-review").first().waitFor({ timeout: 30000 })
+    check("Research is in the research cell's sidebar", await cp.getByRole("link", { name: "Research", exact: true }).first().isVisible())
+    await cp.getByTestId("research-review").filter({ hasText: "Teaching programming at scale" }).getByRole("button", { name: "Return" }).click()
+    await cp.getByRole("dialog").getByLabel("What to fix").fill("Add the ISBN of the volume.")
+    await cp.getByRole("button", { name: "Return it" }).click()
+    await cp.getByRole("dialog").waitFor({ state: "hidden", timeout: 15000 })
+    check("the research cell returns a record from the page", psql(`select status||'/'||note from research_outputs where org_id='${orgId}' and doi='10.1007/978-3-030-58452-8_12'`) === "returned/Add the ISBN of the volume.")
+    await cp.getByTestId("research-review").filter({ hasText: "Code audit for Acme" }).getByRole("button", { name: "Verify" }).click()
+    await cp.getByText("Verified.").first().waitFor({ timeout: 15000 })
+    check("…and verifies one", psql(`select status from research_outputs where org_id='${orgId}' and title='Code audit for Acme'`) === "verified")
+    await cp.screenshot({ path: SHOTS + "research-cell.png", fullPage: true })
     const phone = await open("res-t1@example.com", 390)
     await phone.goto(`${BASE}${O}/manage/research/mine`)
     await phone.getByTestId("research-record").first().waitFor({ timeout: 30000 })

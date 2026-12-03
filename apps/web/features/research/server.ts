@@ -248,15 +248,13 @@ export async function saveOutput(
         .delete(researchAuthors)
         .where(eq(researchAuthors.outputId, saved!.id))
       if (all.length)
-        await tx
-          .insert(researchAuthors)
-          .values(
-            all.map((userId, position) => ({
-              outputId: saved!.id,
-              userId,
-              position,
-            }))
-          )
+        await tx.insert(researchAuthors).values(
+          all.map((userId, position) => ({
+            outputId: saved!.id,
+            userId,
+            position,
+          }))
+        )
       return saved!
     })
     await writeAudit(

@@ -142,6 +142,14 @@ export const NOTIFICATION_EVENTS = {
     kinds: ["staff_assignment_published"],
     emailByDefault: false,
   },
+  "research.update": {
+    label: "Research records",
+    description:
+      "The research cell verifies one of your research records, or returns it with a note.",
+    audience: "staff",
+    kinds: ["research"],
+    emailByDefault: true,
+  },
   "admission.new": {
     label: "New application",
     description: "Someone applies for admission.",

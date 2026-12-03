@@ -30,7 +30,9 @@ import { api } from "@/lib/api/client"
 import type { ApiResult } from "@/lib/api/types"
 
 type Data = ApiResult<typeof myResearch>
-type Record = Data["records"][number]
+export type Record = Data["records"][number]
+/** What the editor needs of a record (the research cell's list has no `mine`). */
+export type Editable = Omit<Record, "mine">
 
 /** Manage › My research: a teacher's own records, adding and fixing them. */
 export function MyResearch({ slug }: { slug: string }) {
@@ -193,7 +195,7 @@ const blank: Form = {
   received: [],
 }
 
-function formOf(r: Record | null, me: string | null): Form {
+function formOf(r: Editable | null, me: string | null): Form {
   if (!r) return blank
   const d = r.details as { [key: string]: unknown }
   const received = (d.received ?? {}) as { [year: string]: number }
@@ -281,7 +283,7 @@ function bodyOf(f: Form) {
   }
 }
 
-function RecordSheet({
+export function RecordSheet({
   slug,
   me,
   record,
@@ -290,7 +292,7 @@ function RecordSheet({
   slug: string
   /** The person reading, left out of "colleagues on it". */
   me: string
-  record: Record | null
+  record: Editable | null
   onDone: () => void
 }) {
   const client = useQueryClient()

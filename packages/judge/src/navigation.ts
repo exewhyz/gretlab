@@ -416,6 +416,16 @@ export const ORG_NAV: NavItem[] = [
     wholeOrg: true,
   },
   {
+    key: "research",
+    label: "Research",
+    path: "/research",
+    group: "Academics",
+    anyOf: ["research.verify", "research.view"],
+    orgTypes: ["college", "university"],
+    module: "research",
+    wholeOrg: true,
+  },
+  {
     // A teacher's own publications, patents, projects and scholars.
     key: "my-research",
     label: "My research",
