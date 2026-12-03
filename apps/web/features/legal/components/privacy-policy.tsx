@@ -76,9 +76,14 @@ export function PrivacyPolicy({ facts }: { facts: LegalFacts }) {
               attendance, timetable, marks and report cards, leave requests, library loans,
               bus route, hostel bed, admission applications and student records. A student
               record&apos;s date of birth, phone number and address, and the same details in
-              admission applications, are stored encrypted. For staff, the details an
-              organization keeps about you (designation, department, staff number, the date
-              you joined, and a work phone, stored encrypted).
+              admission applications, are stored encrypted. A student record may also give your
+              category (General, EWS, OBC, SC or ST) and home state, kept so the organization
+              can count its NIRF and NAAC totals: only its staff who may see student records see
+              them, never other students, and its activity log records that they changed, not
+              what to. For staff, the details an organization keeps about you (designation,
+              department, staff number, the date you joined, a work phone stored encrypted, and
+              your highest qualification, experience before joining and terms, which its NIRF and
+              NAAC figures count).
             </Item>
             <Item term="Billing">
               if your organization pays for a plan: the billing details it gives (legal name,
@@ -114,7 +119,8 @@ export function PrivacyPolicy({ facts }: { facts: LegalFacts }) {
               link, skills, a note for recruiters, and whether you opted out), your passing-out
               year and any CGPA the placement office set by hand, the drives you applied to, your
               result in each round (with a coding round&apos;s score) and any offer (the package,
-              the day, and whether you accepted). Your CGPA and backlogs are read from your
+              the day, and whether you accepted), and whether you&apos;re going on to higher
+              studies. Your CGPA and backlogs are read from your
               published results, not kept again.
             </Item>
             <Item term="Referrals">

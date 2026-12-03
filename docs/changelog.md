@@ -8,6 +8,18 @@ aren't listed.
 
 ## 3 December 2026
 
+### NIRF and NAAC data
+
+- Colleges and universities can lay out a year's figures the way NIRF and NAAC ask for them
+  (switch on **NIRF and NAAC** in Settings › Modules): student strength by program, graduation
+  outcomes, faculty, results, and twelve NAAC metrics from enrolment to student satisfaction.
+  A suggested **IQAC coordinator** role runs it.
+- Mark which classes are programs and set each year's sanctioned intake. Student records gain a
+  category and home state (also in the import), staff details a qualification, experience and
+  terms, and placement profiles whether a student is going on to higher studies.
+- **What's missing** says what can't be counted yet; each table downloads as CSV, and the whole
+  year as a PDF. See [NIRF and NAAC data](/features/assessment/accreditation/).
+
 ### The placement cell
 
 - Colleges and universities run campus placements in GretLab (switch on **Placements** in

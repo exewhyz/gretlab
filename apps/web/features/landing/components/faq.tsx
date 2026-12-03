@@ -44,6 +44,10 @@ const QUESTIONS: Question[] = [
     a: "Yes: semesters, course credits, SGPA and CGPA on a grade card, attendance by course with a minimum to sit exams, and course and program outcome (CO–PO) attainment.",
   },
   {
+    q: "Does it help with NAAC and NIRF?",
+    a: "Yes. For any academic year it lays out student strength, graduation outcomes, faculty, results and NAAC's quantitative metrics (enrolment, pass percentage, attendance, placement, CO–PO attainment, student satisfaction) from what GretLab already holds, says what's missing, and downloads each table as CSV or the whole year as a PDF. They're your figures in the forms' shapes; you still file them yourself.",
+  },
+  {
     q: "How do fees work?",
     a: "Fee plans in instalments for each class, with late fines, concessions and GST where it applies. The counter takes cash, cheques or UPI with a numbered receipt, and students and parents pay online straight into your own Razorpay account: GretLab never holds the money. Reminders go out before and after the due day, and the dues report shows who's late.",
   },
