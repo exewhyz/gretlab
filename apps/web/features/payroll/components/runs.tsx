@@ -24,6 +24,7 @@ import { Figure, Figures } from "@/components/figures"
 import { JobProgress } from "@/components/job-progress"
 import { Field, FormMessage, SelectInput, TextInput } from "@/components/form"
 import {
+  Card,
   Loading,
   PageTitle,
   Pager,
@@ -140,6 +141,15 @@ export function RunsTab({ slug }: { slug: string }) {
 }
 
 /** One month: its totals, its lines, adjusting them, and approving the month. */
+const PAYROLL_FILES = [
+  ["bank", "Bank transfer (CSV)"],
+  ["register", "Salary register (CSV)"],
+  ["pf", "PF summary (CSV)"],
+  ["esi", "ESI summary (CSV)"],
+  ["pt", "Professional tax (CSV)"],
+  ["tds", "TDS summary (CSV)"],
+] as const
+
 export function RunPage({ slug, id }: { slug: string; id: string }) {
   const client = useQueryClient()
   const [q, setQ] = useState("")
@@ -224,6 +234,28 @@ export function RunPage({ slug, id }: { slug: string; id: string }) {
         <Figure label="Professional tax" value={rs(t.pt ?? 0)} />
         <Figure label="TDS" value={rs(t.tds ?? 0)} />
       </Figures>
+      {r.status === "approved" && (
+        <Card>
+          <div className="grid gap-2" data-testid="payroll-files">
+            <h2 className="text-title-sm text-ink">Files</h2>
+            <p className="text-caption">
+              The bank file holds full account numbers; every download is
+              logged.
+            </p>
+            <div className="flex flex-wrap gap-x-4 gap-y-2 text-body-sm">
+              {PAYROLL_FILES.map(([file, label]) => (
+                <a
+                  key={file}
+                  href={`/api/v1/orgs/${slug}/payroll/runs/${id}/files/${file}`}
+                  className="text-primary underline-offset-2 hover:underline"
+                >
+                  {label}
+                </a>
+              ))}
+            </div>
+          </div>
+        </Card>
+      )}
       <TextInput
         className="w-full sm:w-72"
         aria-label="Search staff"
@@ -273,7 +305,16 @@ export function RunPage({ slug, id }: { slug: string; id: string }) {
               <td className="tabular-nums">{rs(l.deductions)}</td>
               <td className="tabular-nums">{rs(l.tds)}</td>
               <td className="font-medium tabular-nums">{rs(l.net)}</td>
-              <td className="text-right">
+              <td className="text-right whitespace-nowrap">
+                <a
+                  href={`/api/v1/orgs/${slug}/payroll/runs/${id}/payslips/${l.userId}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={`Payslip for ${l.name}`}
+                  className="mr-2 text-body-sm text-primary underline-offset-2 hover:underline"
+                >
+                  Payslip
+                </a>
                 {data.can.prepare && r.status === "prepared" && (
                   <Button
                     size="sm"

@@ -21,6 +21,7 @@ import { writeAudit, type OrgContext } from "@/features/orgs/server"
 import { ApiError, notFound } from "@/lib/api/route"
 import { likeTerm, paged, type PageQuery } from "@/lib/api/paging"
 
+import { tellPayslips } from "./outputs"
 import { rulesForYear } from "./rules"
 import { payrollContext, payrollDesk, readPayrollSettings } from "./setup"
 
@@ -241,6 +242,7 @@ async function computeLines(
           esi: line.esi.employer,
         },
         pfWage: line.pf.wage,
+        epsWage: Math.min(line.pf.wage, rules.pf.epsWageCeiling),
         pfEmployee: line.pf.employee,
         esiCovered: line.esi.covered,
         esiEmployee: line.esi.employee,
@@ -498,5 +500,7 @@ export async function approveMonth(slug: string, user: User, runId: string) {
   if (!done)
     throw new ApiError(409, "changed", "The month changed; open it again.")
   await writeAudit(ctx, "payroll.approve", `Approved payroll for ${run.month}`)
+  // Everyone in the month is told their payslip is ready.
+  await tellPayslips(ctx, run.id, run.month)
   return done
 }

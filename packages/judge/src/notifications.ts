@@ -142,6 +142,13 @@ export const NOTIFICATION_EVENTS = {
     kinds: ["staff_assignment_published"],
     emailByDefault: false,
   },
+  "payroll.payslip": {
+    label: "Payslips",
+    description: "Your payslip is ready once a month's payroll is approved.",
+    audience: "staff",
+    kinds: ["payslip"],
+    emailByDefault: true,
+  },
   "research.update": {
     label: "Research records",
     description:

@@ -10,6 +10,7 @@ import {
   BookOpenIcon,
   BriefcaseIcon,
   CurrencyInrIcon,
+  ReceiptIcon,
   BooksIcon,
   BusIcon,
   CalendarCheckIcon,
@@ -146,6 +147,7 @@ const ICONS: Record<string, Icon> = {
   "my-research": FileTextIcon,
   research: BookOpenIcon,
   payroll: CurrencyInrIcon,
+  "my-payslips": ReceiptIcon,
   "university-registrations": IdentificationBadgeIcon,
   "university-exams": ExamIcon,
   transport: BusIcon,
@@ -301,6 +303,18 @@ function navFor(shell: Shell): { group: string; items: Item[] }[] {
               key: "my-attendance",
               label: "My attendance",
               href: `${base}/my-attendance`,
+            },
+          ]
+        : []),
+      // Payslips, for the same people: staff whose payroll the organization runs here.
+      ...(shell.modules.includes("payroll") &&
+      shell.member &&
+      shell.permissions.length > 0
+        ? [
+            {
+              key: "my-payslips",
+              label: "My payslips",
+              href: `${base}/payslips`,
             },
           ]
         : []),

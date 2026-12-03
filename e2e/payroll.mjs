@@ -146,6 +146,41 @@ try {
   const mayLine = (await acc(`${P}/runs/${may.run.id}?q=pay-t`)).json?.items?.[0]
   check("May's tax projection carries April's approved pay, the bonus once", mayLine?.detail?.projected?.annualTaxable === 793020, JSON.stringify(mayLine?.detail?.projected))
 
+  // ---------- outputs: payslips, the bank file, the register and the statutory summaries
+  const fetchAs = async (email, path) => {
+    const res = await fetch(BASE + "/api/v1" + path, { headers: { cookie: `next-auth.session-token=${await session(email)}` } })
+    const bytes = new Uint8Array(await res.arrayBuffer())
+    return { status: res.status, type: res.headers.get("content-type") ?? "", text: new TextDecoder().decode(bytes), bytes }
+  }
+  const { PDFDocument } = createRequire(ROOT + "apps/web/")("pdf-lib")
+  check("approving tells the staff paid that their payslip is ready", psql(`select count(*) from notifications where user_id='${uid("pay-t")}' and kind='payslip'`) === "1")
+  const mine = (await teacher(`${P}/mine`)).json
+  check("staff see their own approved payslips, not drafts", mine?.payslips?.length === 1 && mine.payslips[0].month === "2026-04" && mine.payslips[0].net === 65520, JSON.stringify(mine).slice(0, 200))
+  check("a student has no payslips", (await student(`${P}/mine`)).json?.payslips?.length === 0)
+  const slip = await fetchAs("pay-t@example.com", `${P}/runs/${april.run.id}/payslips/me`)
+  const slipDoc = slip.status === 200 ? await PDFDocument.load(slip.bytes).catch(() => null) : null
+  check("a staff member downloads their own payslip as a PDF", slip.type === "application/pdf" && slipDoc?.getPageCount() === 1 && slipDoc.getTitle()?.startsWith("Payslip for April 2026"), `${slip.status} ${slip.type}`)
+  check("…not a draft month's", (await fetchAs("pay-t@example.com", `${P}/runs/${may.run.id}/payslips/me`)).status === 404)
+  check("…nor a colleague's", (await fetchAs("pay-t@example.com", `${P}/runs/${april.run.id}/payslips/${uid("pay-ap")}`)).status === 404)
+  check("the accountant reads anyone's, a draft month's too", (await fetchAs("pay-acc@example.com", `${P}/runs/${may.run.id}/payslips/${uid("pay-t")}`)).type === "application/pdf")
+  check("a draft month gives no files", (await acc(`${P}/runs/${may.run.id}/files/bank`)).json?.error?.code === "not_approved")
+  check("a teacher can't download the files", (await fetchAs("pay-t@example.com", `${P}/runs/${april.run.id}/files/bank`)).status === 403)
+  check("an unknown file is refused", (await fetchAs("pay-acc@example.com", `${P}/runs/${april.run.id}/files/salaries`)).status === 404)
+  const bank = await fetchAs("pay-acc@example.com", `${P}/runs/${april.run.id}/files/bank`)
+  check("the bank file has the full account, IFSC, net pay and the account paid from", bank.type.startsWith("text/csv") && bank.text.includes("123456789012") && bank.text.includes("SBIN0001234") && bank.text.includes("65520") && bank.text.includes("998877665544"), bank.text.slice(0, 300))
+  psql(`update users set name='=HYPERLINK("x") pay-t' where email='pay-t@example.com'`)
+  const register = await fetchAs("pay-acc@example.com", `${P}/runs/${april.run.id}/files/register`)
+  psql(`update users set name='pay-t Name' where email='pay-t@example.com'`)
+  check("the salary register has PAN, UAN, earnings, deductions and net pay", register.text.includes("ABCDE1234F") && register.text.includes("100200300400") && register.text.includes("Basic") && register.text.includes("65520"), register.text.slice(0, 400))
+  check("…with names that look like formulas made safe", register.text.includes(`"'=HYPERLINK`) && !register.text.includes(`"=HYPERLINK`), register.text.split("\n")[1]?.slice(0, 80))
+  const pf = await fetchAs("pay-acc@example.com", `${P}/runs/${april.run.id}/files/pf`)
+  check("the PF summary: UAN, EPF and EPS wages, both shares", pf.text.includes("100200300400") && pf.text.includes("25000") && pf.text.includes("15000") && pf.text.includes("1250"), pf.text)
+  const pt = await fetchAs("pay-acc@example.com", `${P}/runs/${april.run.id}/files/pt`)
+  check("the professional tax summary names the state", pt.text.includes("Karnataka") && pt.text.includes("200"), pt.text)
+  check("the ESI summary has nobody above ESI's ceiling", (await fetchAs("pay-acc@example.com", `${P}/runs/${april.run.id}/files/esi`)).text.trim().split("\n").length === 1)
+  check("the TDS summary has the PAN", (await fetchAs("pay-acc@example.com", `${P}/runs/${april.run.id}/files/tds`)).text.includes("ABCDE1234F"))
+  check("every download is logged, without numbers", Number(psql(`select count(*) from audit_log where org_id='${orgId}' and action='payroll.download'`)) >= 6 && psql(`select count(*) from audit_log where org_id='${orgId}' and action='payroll.download' and (detail::text like '%9012%' or summary like '%9012%')`) === "0")
+
   // ---------- the page
   const browser = await chromium.launch()
   const errors = []
@@ -192,6 +227,15 @@ try {
     await apr.getByRole("alertdialog").getByRole("button", { name: "Approve and lock" }).click()
     await apr.getByText("Approved. The month is locked.").first().waitFor({ timeout: 15000 })
     check("the approver approves May from the page", psql(`select status from payroll_runs where id='${may.run.id}'`) === "approved")
+    await apr.getByTestId("payroll-files").waitFor({ timeout: 15000 })
+    check("an approved month offers its files and each payslip", await apr.getByRole("link", { name: "Bank transfer (CSV)" }).isVisible() && await apr.getByRole("link", { name: "Payslip for pay-t Name" }).isVisible())
+    await apr.screenshot({ path: SHOTS + "payroll-month-approved.png", fullPage: true })
+    const tp = await open("pay-t@example.com", 390)
+    await tp.goto(`${BASE}/orgs/pay-college/payslips`)
+    await tp.getByTestId("my-payslip").first().waitFor({ timeout: 30000 })
+    check("My payslips lists April and May for the teacher", (await tp.getByTestId("my-payslip").count()) === 2)
+    check("…on a phone, without sideways scrolling", await tp.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1))
+    await tp.screenshot({ path: SHOTS + "payroll-my-payslips-phone.png", fullPage: true })
     await ap.goto(`${BASE}/orgs/pay-college/manage/payroll`)
     await ap.getByRole("tab", { name: "Staff pay" }).click()
     await ap.getByTestId("payroll-staff").first().waitFor({ timeout: 30000 })
