@@ -145,6 +145,7 @@ export default defineConfig({
                 { label: "Universities and affiliated colleges", slug: "features/assessment/universities" },
                 { label: "Placement cell", slug: "features/assessment/placements" },
                 { label: "NIRF and NAAC data", slug: "features/assessment/accreditation" },
+                { label: "Research records", slug: "features/assessment/research" },
               ],
             },
             {

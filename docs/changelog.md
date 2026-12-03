@@ -8,6 +8,17 @@ aren't listed.
 
 ## 3 December 2026
 
+### Research records
+
+- Teachers keep their publications, patents, funded projects, consultancy and PhD scholars
+  under **My research** (switch on **Research records** in Settings › Modules). A DOI fills in
+  a publication's details from OpenAlex or Crossref; colleagues are added as co-authors.
+- A research cell (a suggested **Research coordinator** role) verifies each record or returns it
+  with a note, refreshes citation counts, and downloads the list.
+- Verified records count in the NIRF and NAAC data: research and professional practice for
+  NIRF, criterion 3 for NAAC, and both in the PDF pack. See
+  [Research records](/features/assessment/research/).
+
 ### NIRF and NAAC data
 
 - Colleges and universities can lay out a year's figures the way NIRF and NAAC ask for them

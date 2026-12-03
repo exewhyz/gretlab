@@ -123,6 +123,13 @@ export function PrivacyPolicy({ facts }: { facts: LegalFacts }) {
               studies. Your CGPA and backlogs are read from your
               published results, not kept again.
             </Item>
+            <Item term="Research records">
+              if you teach at a college that keeps research records in {site}: the
+              publications, patents, funded projects (with the money received), consultancy and
+              PhD scholars you or your colleagues add with you on them, their evidence links, and
+              whether the research cell verified them. Your colleagues on a record see it; the
+              research cell sees them all.
+            </Item>
             <Item term="Referrals">
               your referral code and link; which organizations were registered or paid with it,
               and where each is (waiting, active, paying); what you earned from each payment and
@@ -285,6 +292,7 @@ export function PrivacyPolicy({ facts }: { facts: LegalFacts }) {
             <Item term="Razorpay">taking payments for organizations&apos; plans, and students&apos; fees into their institution&apos;s own Razorpay account (UPI, cards and net banking), in India.</Item>
             <Item term="GitHub">looking up the commit of a repository link you hand in for a project.</Item>
             <Item term="Twilio">sending SMS and WhatsApp messages to people who added their number and opted in, and telling us whether they were delivered or someone replied STOP; from our account, or from an institution&apos;s own Twilio account when it chooses one. WhatsApp messages also pass through WhatsApp (Meta).</Item>
+            <Item term="OpenAlex and Crossref">looking up a publication&apos;s details and citation count by its DOI, when a teacher asks or once a week for research records. Only the DOI is sent: never a name, email or anything else of yours or your organization&apos;s.</Item>
             <Item term="Cloudflare">storing and serving files: images in problems and lessons (public, like the pages that show them), and the exports and import reports you download (private, reached only through a link that works for a few minutes). Stored in its Asia-Pacific region. Your images are listed for you by their file names, and only for you.</Item>
           </List>
           <p>
