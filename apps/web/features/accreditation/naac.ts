@@ -250,6 +250,61 @@ export async function naacMetrics(slug: string, user: User, yearId?: string) {
       how: `The average rating in feedback rounds opened this year; a round with fewer than ${MIN_RESPONSES} answers isn't counted.`,
     },
   ]
+  // Criterion 3, from verified research records (when the Research module is on).
+  const r = t.researchCounts
+  if (r) {
+    const teachers = t.faculty.faculty
+    const per = (count: number) =>
+      teachers > 0 ? String(Math.round((count / teachers) * 100) / 100) : "—"
+    const years = `${r.windows.naac.years[0]} to ${r.windows.naac.years.at(-1)}`
+    const fys = `${r.windows.naac.fys[0]} to ${r.windows.naac.fys.at(-1)}`
+    const rupees = (v: number) => `₹${Math.round(v).toLocaleString("en-IN")}`
+    metrics.push(
+      {
+        key: "research_papers",
+        ref: "Criterion 3",
+        label: "Papers in UGC CARE journals per teacher",
+        value: per(r.ugcPapers),
+        detail: `${r.ugcPapers} ${r.ugcPapers === 1 ? "paper" : "papers"}, ${years}`,
+        how: "Verified journal articles marked as in UGC CARE, by the year on them, per teacher.",
+      },
+      {
+        key: "research_books",
+        ref: "Criterion 3",
+        label: "Books, chapters and proceedings per teacher",
+        value: per(r.booksChapters),
+        detail: `${r.booksChapters} of them, ${years}`,
+        how: "Verified books, book chapters and conference papers, by the year on them, per teacher.",
+      },
+      {
+        key: "research_projects",
+        ref: "Criterion 3",
+        label: "Funded research projects per teacher",
+        value: per(r.projects),
+        detail: `${r.projects} projects started, ${rupees(r.funding5)} received in ${fys}`,
+        how: "Verified funded projects by the year they started; grants by the financial year received.",
+      },
+      {
+        key: "research_phd",
+        ref: "Criterion 3",
+        label: "PhD scholars registered per guide",
+        value:
+          r.guides > 0
+            ? String(Math.round((r.phdRegistered / r.guides) * 100) / 100)
+            : "—",
+        detail: `${r.phdRegistered} registered, ${r.phdAwarded} awarded, ${r.guides} ${r.guides === 1 ? "guide" : "guides"}, ${years}`,
+        how: "Verified PhD scholars by the date registered, per teacher guiding any.",
+      },
+      {
+        key: "research_consultancy",
+        ref: "Criterion 3",
+        label: "Consultancy received",
+        value: rupees(r.consultancy5),
+        detail: fys,
+        how: "Money received from verified consultancy, by financial year.",
+      }
+    )
+  }
   return {
     can: t.can,
     years: t.years,

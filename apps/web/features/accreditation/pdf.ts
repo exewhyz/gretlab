@@ -182,6 +182,22 @@ export async function packPdf(slug: string, user: User, yearId?: string) {
     { size: 8 }
   )
 
+  if (t.research) {
+    heading(
+      "Research and professional practice",
+      `From verified research records: publications and patents by year (${t.research.years}), money received by financial year (${t.research.fys}).`
+    )
+    w.table(
+      [
+        { label: "Figure", width: 3 },
+        { label: "Value", width: 2.2, align: "right" },
+        { label: "Detail", width: 3.4 },
+      ],
+      t.research.rows.map((r) => ({ cells: [r.label, r.value, r.detail] })),
+      { size: 8 }
+    )
+  }
+
   heading(
     "NAAC metrics",
     "Numbers in brackets are the metrics' numbers in NAAC's 2017 manual."

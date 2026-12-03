@@ -176,6 +176,34 @@ try {
   check("the metrics download as CSV", naacCsv.status === 200 && (await naacCsv.text()).includes('"2.6.3","Pass percentage","50%"'))
   check("a teacher can't read them", (await teacher(`${A}/naac`)).status === 403)
 
+  // ---------- research in the figures (verified records only, within their windows)
+  check("no research section while research records are off", (await iqac(`${A}/nirf`)).json?.research === null)
+  await owner(O, { method: "PATCH", body: { modules: { research: true } } })
+  const research = (kind, title, year, extra = "", status = "verified") =>
+    psql(`insert into research_outputs(org_id,kind,title,year,status${extra ? "," + extra.split("|")[0] : ""}) values ('${orgId}','${kind}','${title}',${year},'${status}'${extra ? "," + extra.split("|")[1] : ""}) returning id`)
+  research("journal", "In UGC CARE", 2024, `indexed,citations|'["ugc_care"]',10`)
+  research("conference", "A conference paper", 2025, "citations|4")
+  research("journal", "Too old", 2019, "citations|99")
+  research("journal", "Not verified yet", 2024, "citations|50", "submitted")
+  research("patent", "A patent", 2024, `details|'{"status":"granted","publishedOn":"2024-03-01","grantedOn":"2025-02-01"}'`)
+  research("project", "A funded project", 2023, `details|'{"agency":"DST","agencyType":"government","role":"pi","startsOn":"2023-07-01","received":{"2023-24":600000,"2024-25":300000,"2020-21":100000}}'`)
+  research("consultancy", "Consultancy", 2025, `details|'{"client":"Acme","received":{"2025-26":150000}}'`)
+  const phd = research("phd", "A scholar thesis", 2024, `details|'{"scholar":"R. Kumar","status":"registered","registeredOn":"2024-08-01"}'`)
+  psql(`insert into research_authors(output_id,user_id) values ('${phd}','${uid("acc-t")}')`)
+  const rr = (await iqac(`${A}/nirf`)).json?.research
+  const rrow = (key) => rr?.rows?.find((r) => r.key === key)
+  check("NIRF's research: verified publications of the last three years, per faculty member", rrow("publications")?.value === "2" && rrow("publications").detail.startsWith("2 per faculty member, 2023 to 2025"), JSON.stringify(rr).slice(0, 400))
+  check("…their citations", rrow("citations")?.value === "14" && rrow("citations").detail === "7 per publication")
+  check("…patents published and granted", rrow("patents")?.value === "1 published, 1 granted")
+  check("…research funding received in the three financial years, a year per faculty member", rrow("funding")?.value === "₹9,00,000" && rrow("funding").detail.startsWith("₹3,00,000 a year per faculty member, 2023-24 to 2025-26"), JSON.stringify(rrow("funding")))
+  check("…and consultancy", rrow("consultancy")?.value === "₹1,50,000" && rrow("consultancy").detail.startsWith("₹50,000 a year"))
+  const naacR = (await iqac(`${A}/naac`)).json
+  const m = (key) => naacR?.metrics?.find((x) => x.key === key)
+  check("NAAC's criterion 3: papers in UGC CARE per teacher over five years", m("research_papers")?.value === "1" && m("research_papers").detail === "1 paper, 2021 to 2025", JSON.stringify(m("research_papers")))
+  check("…books, chapters and proceedings, projects and grants, PhD scholars per guide, consultancy", m("research_books")?.value === "1" && m("research_projects")?.value === "1" && m("research_projects").detail.includes("₹9,00,000") && m("research_phd")?.value === "1" && m("research_consultancy")?.value === "₹1,50,000", JSON.stringify([m("research_books"), m("research_projects"), m("research_phd"), m("research_consultancy")]))
+  const rcsv = await fetch(`${BASE}/api/v1${A}/nirf?format=csv&table=research`, { headers: { cookie: `next-auth.session-token=${await session("acc-iq@example.com")}` } })
+  check("the research table downloads as CSV", rcsv.status === 200 && (await rcsv.text()).includes('"Patents published and granted","1 published, 1 granted"'))
+
   // ---------- the year's pack as a PDF
   check("a teacher can't make the pack", (await teacher(`${A}/pack`, { body: { yearId: year.id } })).status === 403)
   const packJob = (await iqac(`${A}/pack`, { body: { yearId: year.id } })).json?.job
@@ -211,7 +239,7 @@ try {
     await p.screenshot({ path: SHOTS + "accreditation-nirf.png", fullPage: true })
     await p.getByRole("tab", { name: "NAAC" }).click()
     await p.getByTestId("naac-metric").first().waitFor({ timeout: 30000 })
-    check("the NAAC metrics show on their tab", (await p.getByTestId("naac-metric").count()) === 12)
+    check("the NAAC metrics show on their tab, criterion 3 included", (await p.getByTestId("naac-metric").count()) === 17)
     await p.screenshot({ path: SHOTS + "accreditation-naac.png", fullPage: true })
     await p.getByRole("tab", { name: "Programs" }).click()
     await p.getByTestId("accreditation-program").first().waitFor({ timeout: 30000 })

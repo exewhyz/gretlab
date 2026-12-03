@@ -220,6 +220,24 @@ export function NirfTab({ slug }: { slug: string }) {
           </Table>
         )}
       </Section>
+
+      {d.research && (
+        <Section
+          title="Research and professional practice"
+          how={`From verified research records: publications and patents by year (${d.research.years}), money received by financial year (${d.research.fys}).`}
+          csv={csv("research")}
+        >
+          <Table headers={["Figure", "Value", "Detail"]}>
+            {d.research.rows.map((r) => (
+              <tr key={r.key} data-testid="nirf-research">
+                <td className="text-ink">{r.label}</td>
+                <td className="tabular-nums">{r.value}</td>
+                <td className="text-caption">{r.detail}</td>
+              </tr>
+            ))}
+          </Table>
+        </Section>
+      )}
     </div>
   )
 }

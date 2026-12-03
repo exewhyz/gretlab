@@ -7,6 +7,7 @@ import {
 } from "@workspace/judge"
 
 import { pathName } from "@/features/campus/people"
+import { researchFigures } from "@/features/research/figures"
 import type { OrgContext } from "@/features/orgs/server"
 import { notFound } from "@/lib/api/route"
 
@@ -306,6 +307,10 @@ export async function nirfTables(slug: string, user: User, yearId?: string) {
     )
   const students = n(str.find((r) => n(r.total_row) === 1)?.students)
   const facultyCount = n(fac.faculty)
+  // Research and professional practice, from verified research records (when kept here).
+  const research = ctx.modules.has("research")
+    ? await researchFigures(ctx.org.id, year.startsOn)
+    : null
   return {
     can,
     years,
@@ -375,6 +380,9 @@ export async function nirfTables(slug: string, user: User, yearId?: string) {
         passPercent: share(n(r.passed), n(r.appeared)),
       }))
     ),
+    research: research && researchRows(research, facultyCount),
+    /** The raw research counts, for the NAAC metrics. */
+    researchCounts: research,
     missing: { ...gaps, noQualification: n(fac.qualification_not_given) },
   }
 }
@@ -383,7 +391,7 @@ export async function nirfTables(slug: string, user: User, yearId?: string) {
 export async function nirfCsv(
   slug: string,
   user: User,
-  table: "strength" | "outcomes" | "faculty" | "results",
+  table: "strength" | "outcomes" | "faculty" | "results" | "research",
   yearId?: string
 ) {
   const t = await nirfTables(slug, user, yearId)
@@ -394,120 +402,184 @@ export async function nirfCsv(
     return `"${text.replaceAll('"', '""')}"`
   }
   const lines: unknown[][] =
-    table === "strength"
+    table === "research"
       ? [
-          [
-            "Program",
-            "Level",
-            "Sanctioned intake",
-            "Students",
-            "Male",
-            "Female",
-            "Other or not given",
-            `Within ${t.state || "the state"}`,
-            "Other states",
-            "Outside India",
-            "State not given",
-            "Socially challenged (SC, ST, OBC)",
-            "SC",
-            "ST",
-            "OBC",
-            "EWS",
-            "General",
-            "Category not given",
-          ],
-          ...t.strength.map((r) => [
-            r.program,
-            r.level,
-            r.sanctioned,
-            r.students,
-            r.male,
-            r.female,
-            r.otherGender,
-            r.withinState,
-            r.otherStates,
-            r.outsideIndia,
-            r.stateNotGiven,
-            r.sociallyChallenged,
-            r.sc,
-            r.st,
-            r.obc,
-            r.ews,
-            r.general,
-            r.categoryNotGiven,
-          ]),
+          ["Figure", "Value", "Detail"],
+          ...(t.research?.rows ?? []).map((r) => [r.label, r.value, r.detail]),
         ]
-      : table === "outcomes"
+      : table === "strength"
         ? [
             [
               "Program",
               "Level",
-              "Admitted in the first year",
-              "Graduated in the stipulated time",
-              "In time (%)",
-              "Placed",
-              "Median package of the placed (LPA, CTC offered)",
-              "Higher studies",
+              "Sanctioned intake",
+              "Students",
+              "Male",
+              "Female",
+              "Other or not given",
+              `Within ${t.state || "the state"}`,
+              "Other states",
+              "Outside India",
+              "State not given",
+              "Socially challenged (SC, ST, OBC)",
+              "SC",
+              "ST",
+              "OBC",
+              "EWS",
+              "General",
+              "Category not given",
             ],
-            ...t.outcomes.map((r) => [
+            ...t.strength.map((r) => [
               r.program,
               r.level,
-              r.admitted,
-              r.inTime,
-              r.inTimePercent,
-              r.placed,
-              r.medianCtc,
-              r.higherStudies,
+              r.sanctioned,
+              r.students,
+              r.male,
+              r.female,
+              r.otherGender,
+              r.withinState,
+              r.otherStates,
+              r.outsideIndia,
+              r.stateNotGiven,
+              r.sociallyChallenged,
+              r.sc,
+              r.st,
+              r.obc,
+              r.ews,
+              r.general,
+              r.categoryNotGiven,
             ]),
           ]
-        : table === "faculty"
+        : table === "outcomes"
           ? [
               [
-                "Faculty",
-                "With PhD",
-                "PhD (%)",
-                "Postgraduate",
-                "Graduate",
-                "Other",
-                "Qualification not given",
-                "Regular",
-                "Contract",
-                "Terms not given",
-                "Average experience (years)",
-                "Students",
-                "Students per faculty",
+                "Program",
+                "Level",
+                "Admitted in the first year",
+                "Graduated in the stipulated time",
+                "In time (%)",
+                "Placed",
+                "Median package of the placed (LPA, CTC offered)",
+                "Higher studies",
               ],
-              [
-                t.faculty.faculty,
-                t.faculty.phd,
-                t.faculty.phdPercent,
-                t.faculty.pg,
-                t.faculty.ug,
-                t.faculty.otherQualification,
-                t.faculty.qualificationNotGiven,
-                t.faculty.regular,
-                t.faculty.contract,
-                t.faculty.termsNotGiven,
-                t.faculty.averageExperience,
-                t.faculty.students,
-                t.faculty.studentsPerFaculty,
-              ],
-            ]
-          : [
-              ["Program", "Level", "Appeared", "Passed everything", "Pass (%)"],
-              ...t.results.map((r) => [
+              ...t.outcomes.map((r) => [
                 r.program,
                 r.level,
-                r.appeared,
-                r.passed,
-                r.passPercent,
+                r.admitted,
+                r.inTime,
+                r.inTimePercent,
+                r.placed,
+                r.medianCtc,
+                r.higherStudies,
               ]),
             ]
+          : table === "faculty"
+            ? [
+                [
+                  "Faculty",
+                  "With PhD",
+                  "PhD (%)",
+                  "Postgraduate",
+                  "Graduate",
+                  "Other",
+                  "Qualification not given",
+                  "Regular",
+                  "Contract",
+                  "Terms not given",
+                  "Average experience (years)",
+                  "Students",
+                  "Students per faculty",
+                ],
+                [
+                  t.faculty.faculty,
+                  t.faculty.phd,
+                  t.faculty.phdPercent,
+                  t.faculty.pg,
+                  t.faculty.ug,
+                  t.faculty.otherQualification,
+                  t.faculty.qualificationNotGiven,
+                  t.faculty.regular,
+                  t.faculty.contract,
+                  t.faculty.termsNotGiven,
+                  t.faculty.averageExperience,
+                  t.faculty.students,
+                  t.faculty.studentsPerFaculty,
+                ],
+              ]
+            : [
+                [
+                  "Program",
+                  "Level",
+                  "Appeared",
+                  "Passed everything",
+                  "Pass (%)",
+                ],
+                ...t.results.map((r) => [
+                  r.program,
+                  r.level,
+                  r.appeared,
+                  r.passed,
+                  r.passPercent,
+                ]),
+              ]
   const name = `nirf-${table}-${t.year.name}`
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
   return {
     filename: `${name}.csv`,
     body: lines.map((l) => l.map(cell).join(",")).join("\r\n") + "\r\n",
+  }
+}
+
+const rupees = (v: number) => `₹${Math.round(v).toLocaleString("en-IN")}`
+const span = (from: string | number, to: string | number) => `${from} to ${to}`
+
+/** NIRF's research and professional practice for the year, as rows of a small table. */
+function researchRows(
+  r: Awaited<ReturnType<typeof researchFigures>>,
+  faculty: number
+) {
+  const years = span(r.windows.nirf.years[0]!, r.windows.nirf.years.at(-1)!)
+  const fys = span(r.windows.nirf.fys[0]!, r.windows.nirf.fys.at(-1)!)
+  const perYear = (total: number) =>
+    faculty > 0 ? rupees(total / 3 / faculty) : "—"
+  return {
+    years,
+    fys,
+    rows: [
+      {
+        key: "publications",
+        label: "Publications (journal and conference)",
+        value: String(r.publications),
+        detail: `${studentsPerFaculty(r.publications, faculty) ?? "—"} per faculty member, ${years}`,
+      },
+      {
+        key: "citations",
+        label: "Citations of those publications",
+        value: String(r.citations),
+        detail:
+          r.publications > 0
+            ? `${Math.round((r.citations / r.publications) * 10) / 10} per publication`
+            : "No publications",
+      },
+      {
+        key: "patents",
+        label: "Patents published and granted",
+        value: `${r.patentsPublished} published, ${r.patentsGranted} granted`,
+        detail: years,
+      },
+      {
+        key: "funding",
+        label: "Research funding received",
+        value: rupees(r.funding3),
+        detail: `${perYear(r.funding3)} a year per faculty member, ${fys}`,
+      },
+      {
+        key: "consultancy",
+        label: "Consultancy received",
+        value: rupees(r.consultancy3),
+        detail: `${perYear(r.consultancy3)} a year per faculty member, ${fys}`,
+      },
+    ],
   }
 }

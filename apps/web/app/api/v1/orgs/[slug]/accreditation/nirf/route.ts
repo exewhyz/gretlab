@@ -1,7 +1,13 @@
 import { route, ApiError } from "@/lib/api/route"
 import { nirfCsv, nirfTables } from "@/features/accreditation/figures"
 
-const TABLES = ["strength", "outcomes", "faculty", "results"] as const
+const TABLES = [
+  "strength",
+  "outcomes",
+  "faculty",
+  "results",
+  "research",
+] as const
 
 /** The NIRF tables for an academic year (?year); ?format=csv&table= for one as CSV. */
 export const GET = route(
