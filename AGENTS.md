@@ -907,6 +907,7 @@ Same model as LeetCode and HackerRank. Keep them distinct everywhere.
   - The platform has an open contest next week.
   - The school has an upcoming Unit test 2 with a paper a day.
   - The school, college and coaching centre have holidays: a break that just ended, one coming up, and the national days (`demo/holidays.ts`).
+  - The college (`demo/college-more.ts`) has an alumni network (48 alumni over four batches, about half listed, a notice, an event, job posts with students interested; Alumni office and an alumnus to sign in as), research records (verified and waiting, a patent, a funded project, consultancy, a PhD scholar; a Research coordinator), and payroll: a salary structure, thirteen teaching staff paid, and every month of this financial year so far approved (prepared by the Accountant, approved by the owner), lines from `payrollLine` and `storedLine`, the same functions the app uses. Their starting rates are the platform's unchecked ones, so preparing a new month waits until platform staff check the year.
 - Every demo account signs in with its email and the demo password, which the script prints with the accounts (never write it in docs or commits); addresses are on `<org>.demo.invalid`, so no email is ever sent to them (`isUndeliverable` in `packages/judge/src/records.ts`; `isNoLoginEmail` is only the no-login students' domain). The script prints the accounts to try, one per role. Platform admins still come from ADMIN_EMAILS.
 
 ## Platform staff inside organizations

@@ -11,6 +11,7 @@ import {
 import {
   payrollLine,
   payrollYear,
+  storedLine,
   type Adjustment,
   type SalaryComponent,
 } from "@workspace/judge"
@@ -224,32 +225,10 @@ async function computeLines(
       adjustments,
       sofar: sofar.get(p.userId) ?? { taxable: 0, tds: 0 },
     })
+    const stored = storedLine(line, rules)
     const values = {
-      payableDays: line.payableDays,
-      unpaidDays: line.days - line.payableDays,
-      gross: line.gross,
-      deductions: line.deductions,
-      net: line.net,
-      tds: line.tds,
-      detail: {
-        days: line.days,
-        earnings: line.earnings,
-        deductions: line.deductionLines,
-        employer: {
-          pf: line.pf.employer,
-          eps: line.pf.eps,
-          epf: line.pf.epf,
-          esi: line.esi.employer,
-        },
-        pfWage: line.pf.wage,
-        epsWage: Math.min(line.pf.wage, rules.pf.epsWageCeiling),
-        pfEmployee: line.pf.employee,
-        esiCovered: line.esi.covered,
-        esiEmployee: line.esi.employee,
-        pt: line.pt,
-        taxable: line.taxable,
-        projected: line.projected,
-      } as Record<string, unknown>,
+      ...stored,
+      detail: stored.detail as Record<string, unknown>,
       adjustments: adjustments as unknown as Record<string, unknown>[],
     }
     await db

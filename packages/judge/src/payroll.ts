@@ -552,3 +552,61 @@ export function payrollLine(input: {
     net: gross - deductions,
   }
 }
+
+/**
+ * What a month's line keeps: the figures shown and summed, and the detail payslips and the
+ * statutory files read. One shape for the app and the demo data.
+ */
+export function storedLine(
+  line: ReturnType<typeof payrollLine>,
+  rules: PayrollRules
+) {
+  return {
+    payableDays: line.payableDays,
+    unpaidDays: line.days - line.payableDays,
+    gross: line.gross,
+    deductions: line.deductions,
+    net: line.net,
+    tds: line.tds,
+    detail: {
+      days: line.days,
+      earnings: line.earnings,
+      deductions: line.deductionLines,
+      employer: {
+        pf: line.pf.employer,
+        eps: line.pf.eps,
+        epf: line.pf.epf,
+        esi: line.esi.employer,
+      },
+      pfWage: line.pf.wage,
+      epsWage: Math.min(line.pf.wage, rules.pf.epsWageCeiling),
+      pfEmployee: line.pf.employee,
+      esiCovered: line.esi.covered,
+      esiEmployee: line.esi.employee,
+      pt: line.pt,
+      taxable: line.taxable,
+      projected: line.projected,
+    },
+  }
+}
+
+/**
+ * A month's totals from its lines (the app sums them in SQL over any number of staff; this is the
+ * same sum, for the demo data and tests).
+ */
+export function runTotals(lines: ReturnType<typeof storedLine>[]) {
+  const sum = (f: (l: ReturnType<typeof storedLine>) => number) =>
+    lines.reduce((s, l) => s + f(l), 0)
+  return {
+    staff: lines.length,
+    gross: sum((l) => l.gross),
+    deductions: sum((l) => l.deductions),
+    net: sum((l) => l.net),
+    tds: sum((l) => l.tds),
+    pfEmployee: sum((l) => l.detail.pfEmployee),
+    pfEmployer: sum((l) => l.detail.employer.pf),
+    esiEmployee: sum((l) => l.detail.esiEmployee),
+    esiEmployer: sum((l) => l.detail.employer.esi),
+    pt: sum((l) => l.detail.pt),
+  }
+}

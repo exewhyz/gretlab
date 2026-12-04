@@ -12,6 +12,8 @@ import {
   pfFor,
   professionalTax,
   prorate,
+  runTotals,
+  storedLine,
   startingRules,
   type PayrollRules,
   type PtTable,
@@ -404,4 +406,56 @@ test("TDS once the projected year is over the rebate limit, after a raise", () =
   ).total
   assert.equal(line.projected.annualTax, tax)
   assert.equal(line.tds, monthlyTds(tax, 30000, 6))
+})
+
+test("what a month's line keeps, and the month's totals from its lines", () => {
+  const structure: SalaryComponent[] = [
+    {
+      key: "basic",
+      name: "Basic",
+      type: "earning",
+      calc: "fixed",
+      pf: true,
+      esi: true,
+      taxable: true,
+      prorated: true,
+    },
+  ]
+  const line = (basic: number) =>
+    payrollLine({
+      rules,
+      structure,
+      amounts: { basic },
+      month: "2026-04",
+      unpaidDays: 0,
+      state: "",
+      pfBasis: "ceiling",
+      gender: "male",
+      regime: "new",
+      declared: 0,
+      adjustments: [],
+      sofar: { taxable: 0, tds: 0 },
+    })
+  const big = storedLine(line(40000), rules)
+  const small = storedLine(line(18000), rules)
+  assert.equal(big.payableDays, 30)
+  assert.equal(big.unpaidDays, 0)
+  assert.equal(big.gross, 40000)
+  // PF on the capped wage; the pension share on its own ceiling.
+  assert.equal(big.detail.pfWage, 15000)
+  assert.equal(big.detail.epsWage, 15000)
+  assert.equal(big.detail.pfEmployee, 1800)
+  assert.equal(big.detail.employer.pf, 1800)
+  assert.equal(big.detail.esiCovered, false)
+  assert.equal(small.detail.esiCovered, true)
+  const totals = runTotals([big, small])
+  assert.equal(totals.staff, 2)
+  assert.equal(totals.gross, 58000)
+  assert.equal(totals.net, big.net + small.net)
+  assert.equal(
+    totals.pfEmployee,
+    big.detail.pfEmployee + small.detail.pfEmployee
+  )
+  assert.equal(totals.esiEmployer, small.detail.employer.esi)
+  assert.equal(totals.pt, 0)
 })
