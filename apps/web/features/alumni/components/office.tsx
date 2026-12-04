@@ -43,6 +43,8 @@ import { api } from "@/lib/api/client"
 import type { ApiResult } from "@/lib/api/types"
 import { useDebounced } from "@/lib/use-debounced"
 
+import { AlumniPosts } from "./posts"
+
 type Register = ApiResult<typeof alumniRegister>
 type Imported = ApiResult<typeof importAlumni>
 
@@ -54,9 +56,13 @@ export function AlumniOffice({ slug }: { slug: string }) {
       <Tabs defaultValue="register" className="min-w-0">
         <TabsList>
           <TabsTrigger value="register">Register</TabsTrigger>
+          <TabsTrigger value="posts">Posts</TabsTrigger>
         </TabsList>
         <TabsContent value="register" className="min-w-0 pt-4">
           <RegisterTab slug={slug} />
+        </TabsContent>
+        <TabsContent value="posts" className="min-w-0 pt-4">
+          <AlumniPosts slug={slug} />
         </TabsContent>
       </Tabs>
     </div>

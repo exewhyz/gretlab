@@ -45,3 +45,58 @@ export const alumniProfileSchema = z.object({
   contactable: z.boolean(),
 })
 export type AlumniProfileInput = z.infer<typeof alumniProfileSchema>
+
+const https = z
+  .string()
+  .trim()
+  .max(500)
+  .refine(
+    (v) => v === "" || /^https:\/\/\S+$/i.test(v),
+    "An address starting https://"
+  )
+
+/** A post: a notice or event (the alumni office), or a job or internship (alumni or the office). */
+export const alumniPostSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("notice"),
+    title: z.string().trim().min(1).max(160),
+    body: z.string().trim().max(5000).default(""),
+  }),
+  z
+    .object({
+      kind: z.literal("event"),
+      title: z.string().trim().min(1).max(160),
+      body: z.string().trim().max(5000).default(""),
+      startsAt: z.iso.datetime({ offset: true }),
+      endsAt: z.iso.datetime({ offset: true }),
+      location: z.string().trim().max(200).default(""),
+      link: https.default(""),
+    })
+    .refine((e) => new Date(e.endsAt) > new Date(e.startsAt), {
+      message: "An event ends after it starts",
+      path: ["endsAt"],
+    }),
+  z.object({
+    kind: z.literal("job"),
+    title: z.string().trim().min(1).max(160),
+    body: z.string().trim().max(5000).default(""),
+    company: z.string().trim().min(1).max(120),
+    jobType: z.enum(["job", "internship"]),
+    location: z.string().trim().max(200).default(""),
+    apply: z
+      .string()
+      .trim()
+      .min(1)
+      .max(500)
+      .refine(
+        (v) => /^https:\/\/\S+$/i.test(v) || z.email().safeParse(v).success,
+        "An https address or an email to apply to"
+      ),
+    closesOn: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .nullable()
+      .default(null),
+  }),
+])
+export type AlumniPostInput = z.infer<typeof alumniPostSchema>

@@ -39,13 +39,15 @@ import { api } from "@/lib/api/client"
 import type { ApiResult } from "@/lib/api/types"
 import { useDebounced } from "@/lib/use-debounced"
 
+import { AlumniPosts } from "./posts"
+
 type Directory = ApiResult<typeof alumniDirectory>
 type Profile = ApiResult<typeof myAlumniProfile>["profile"]
 
 /** The alumni network: the directory, and an alumnus's own profile. */
 export function AlumniNetwork({ slug, tab }: { slug: string; tab?: string }) {
   const [current, setCurrent] = useState(
-    tab === "profile" ? "profile" : "directory"
+    tab === "profile" || tab === "directory" ? tab : "posts"
   )
   const dir = useDirectory(slug)
   const isAlumnus = dir.data?.isAlumnus
@@ -54,11 +56,15 @@ export function AlumniNetwork({ slug, tab }: { slug: string; tab?: string }) {
       <PageTitle>Alumni</PageTitle>
       <Tabs value={current} onValueChange={setCurrent} className="min-w-0">
         <TabsList>
+          <TabsTrigger value="posts">Posts</TabsTrigger>
           <TabsTrigger value="directory">Directory</TabsTrigger>
           {(isAlumnus || tab === "profile") && (
             <TabsTrigger value="profile">My profile</TabsTrigger>
           )}
         </TabsList>
+        <TabsContent value="posts" className="min-w-0 pt-4">
+          <AlumniPosts slug={slug} />
+        </TabsContent>
         <TabsContent value="directory" className="min-w-0 pt-4">
           <DirectoryTab dir={dir} />
         </TabsContent>
