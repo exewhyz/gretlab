@@ -51,6 +51,7 @@ export const school = {
     "events",
     "finance",
     "payroll",
+    "alumni",
   ],
   defaults: [
     "coding",

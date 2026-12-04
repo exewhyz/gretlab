@@ -36,6 +36,7 @@ export function orgPages(slug: string) {
     fees: (studentId: string | "me") => `${base}/fees/${studentId}`,
     /** A staff member's own payslips. */
     payslips: `${base}/payslips`,
+    alumni: `${base}/alumni`,
     /** A student's placements: their profile, drives and applications. */
     placements: `${base}/placements`,
     /** A class (group) page, optionally on one tab. */

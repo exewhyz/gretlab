@@ -54,6 +54,7 @@ export const college = {
     "accreditation",
     "research",
     "payroll",
+    "alumni",
   ],
   defaults: [
     "coding",

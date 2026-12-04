@@ -133,6 +133,12 @@ export const PERMISSIONS = {
       "Companies, drives, rounds, offers, recruiter exports and the placement record (Placements module). Grant this, or the finer actions under it.",
     module: "Placements",
   },
+  "alumni.manage": {
+    label: "Run the alumni network",
+    description:
+      "The alumni register, notices and events, and moderating posts (Alumni module). Grant this, or the finer actions under it.",
+    module: "Alumni",
+  },
   "payroll.manage": {
     label: "Run payroll",
     description:
@@ -606,6 +612,26 @@ export const PERMISSIONS = {
     description: "Every month's run, the registers and the summaries, read only. Organization-wide.",
     module: "Payroll",
     parent: "payroll.manage",
+  },
+  "alumni.view": {
+    label: "See the alumni register",
+    description:
+      "Every alumnus, listed or not, with contact details, the figures and the register's CSV. Organization-wide.",
+    module: "Alumni",
+    parent: "alumni.manage",
+  },
+  "alumni.posts": {
+    label: "Alumni notices and events",
+    description:
+      "Post notices and events to alumni, and hide anyone's post. Organization-wide.",
+    module: "Alumni",
+    parent: "alumni.manage",
+  },
+  "alumni.add": {
+    label: "Add alumni",
+    description: "Add older graduates one at a time or from a list. Organization-wide.",
+    module: "Alumni",
+    parent: "alumni.manage",
   },
   "research.verify": {
     label: "Verify research records",

@@ -4878,3 +4878,85 @@ export const invoiceCounters = pgTable("invoice_counters", {
   financialYear: text("financial_year").primaryKey(),
   last: integer("last").notNull().default(0),
 })
+
+/**
+ * Alumni: an organization's graduates (added when marked graduated, or by the office for older
+ * batches) and the profile they keep. Members are listed in the directory only when they choose.
+ */
+export const alumni = pgTable(
+  "alumni",
+  {
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    passingYear: integer("passing_year"),
+    /** The branch (the top group they sat under), as a name, so it outlives the group. */
+    branch: text("branch").notNull().default(""),
+    /** graduated (marked so here) or added (by the office). */
+    source: text("source").$type<"graduated" | "added">().notNull().default("graduated"),
+    company: text("company").notNull().default(""),
+    role: text("role").notNull().default(""),
+    city: text("city").notNull().default(""),
+    higherStudies: text("higher_studies").notNull().default(""),
+    linkedin: text("linkedin").notNull().default(""),
+    note: text("note").notNull().default(""),
+    /** Sealed (purpose "alumni"). */
+    phone: text("phone"),
+    listed: boolean("listed").notNull().default(false),
+    contactable: boolean("contactable").notNull().default(false),
+    /** When they last updated their profile themselves. */
+    profileUpdatedAt: timestamp("profile_updated_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.orgId, table.userId] }),
+    index("alumni_org_year").on(table.orgId, table.passingYear),
+  ]
+)
+
+/** Alumni notices and events (from the office) and job posts (from alumni or the office). */
+export const alumniPosts = pgTable(
+  "alumni_posts",
+  {
+    id: id(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    authorId: uuid("author_id").references(() => users.id, { onDelete: "set null" }),
+    kind: text("kind").$type<"notice" | "event" | "job">().notNull(),
+    title: text("title").notNull(),
+    body: text("body").notNull().default(""),
+    /** A job's company, role kind (job or internship), place, how to apply and closing day. */
+    company: text("company").notNull().default(""),
+    jobType: text("job_type").$type<"" | "job" | "internship">().notNull().default(""),
+    location: text("location").notNull().default(""),
+    apply: text("apply").notNull().default(""),
+    closesOn: text("closes_on"),
+    /** An event's time and online link. */
+    startsAt: timestamp("starts_at", { withTimezone: true }),
+    endsAt: timestamp("ends_at", { withTimezone: true }),
+    link: text("link").notNull().default(""),
+    hidden: boolean("hidden").notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("alumni_posts_org").on(table.orgId, table.createdAt)]
+)
+
+/** A current student's "I'm interested" on a job post: shared with its poster, once. */
+export const alumniInterests = pgTable(
+  "alumni_interests",
+  {
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => alumniPosts.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (table) => [primaryKey({ columns: [table.postId, table.userId] })]
+)

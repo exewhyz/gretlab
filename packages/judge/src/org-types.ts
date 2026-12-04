@@ -149,6 +149,12 @@ export const MODULES = {
       "Salary structures, each staff member's pay, a month's run with PF, ESI, professional tax and TDS worked out, approved by a second person, payslips, the bank transfer file and the registers.",
     ready: true,
   },
+  alumni: {
+    label: "Alumni",
+    description:
+      "Graduates keep a profile they update (work, city, higher studies), an opt-in directory by batch and branch, alumni notices and events, and job posts current students see.",
+    ready: true,
+  },
   research: {
     label: "Research records",
     description:

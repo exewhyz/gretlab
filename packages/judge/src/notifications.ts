@@ -149,6 +149,14 @@ export const NOTIFICATION_EVENTS = {
     kinds: ["payslip"],
     emailByDefault: true,
   },
+  "alumni.update": {
+    label: "Alumni news",
+    description:
+      "Welcome to the alumni network, a new alumni notice or event, and someone interested in a job you posted.",
+    audience: "everyone",
+    kinds: ["alumni_welcome", "alumni_post", "alumni_interest"],
+    emailByDefault: true,
+  },
   "research.update": {
     label: "Research records",
     description:

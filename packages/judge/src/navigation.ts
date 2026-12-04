@@ -425,6 +425,15 @@ export const ORG_NAV: NavItem[] = [
     wholeOrg: true,
   },
   {
+    key: "alumni",
+    label: "Alumni",
+    path: "/alumni",
+    group: "People",
+    anyOf: ["alumni.view", "alumni.posts", "alumni.add"],
+    module: "alumni",
+    wholeOrg: true,
+  },
+  {
     key: "research",
     label: "Research",
     path: "/research",

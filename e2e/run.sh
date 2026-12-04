@@ -137,6 +137,7 @@ suite placements http://localhost:3100
 suite accreditation http://localhost:3100
 suite research http://localhost:3100
 suite payroll http://localhost:3100
+suite alumni http://localhost:3100
 suite rate-limits http://localhost:3100
 suite csp http://localhost:3100
 suite links http://localhost:3100

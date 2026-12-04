@@ -59,6 +59,7 @@ export const university = {
     "research",
     "affiliation",
     "payroll",
+    "alumni",
   ],
   defaults: [
     "coding",

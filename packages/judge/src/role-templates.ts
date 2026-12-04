@@ -89,6 +89,7 @@ export const ROLE_TEMPLATES: Record<OrgType, RoleTemplate[]> = {
     t("counselor", "Counselor", "organization", "Sees how students are doing (attendance, grades, reports) to support them.", [
       "students.view", "parents.view", "attendance.view", "gradebook.view", "reports.view",
     ]),
+    t("alumni_office", "Alumni office", "organization", "The alumni network: the register, notices and events, and moderating posts.", ["alumni.manage"]),
   ],
   college: [
     t("dean", "Dean / Principal", "organization", "Runs the college: departments, faculty, exams, admissions and reports. Not settings or roles.", LEADERSHIP),
@@ -113,6 +114,7 @@ export const ROLE_TEMPLATES: Record<OrgType, RoleTemplate[]> = {
     t("iqac_coordinator", "IQAC coordinator", "organization", "NIRF and NAAC data: programs and intakes, the tables and the downloads.", ["accreditation.manage", "students.view", "reports.view"]),
     t("research_coordinator", "Research coordinator", "organization", "The research cell: verifies faculty's publications, patents, projects, consultancy and PhD scholars.", ["research.manage", "accreditation.view"]),
     t("hostel_warden", "Hostel warden", "organization", "Hostel rooms, allotments and boarders' leave.", ["hostel.manage", "students.view", "leave.students"]),
+    t("alumni_office", "Alumni office", "organization", "The alumni network: the register, notices and events, and moderating posts.", ["alumni.manage"]),
   ],
   university: [
     t("vice_chancellor", "Vice chancellor", "organization", "Runs the university: its schools, faculty, exams and affiliated colleges. Not settings or roles.", [...LEADERSHIP, "university.manage"]),
@@ -136,6 +138,7 @@ export const ROLE_TEMPLATES: Record<OrgType, RoleTemplate[]> = {
     t("placement_officer", "Placement officer", "organization", "The placement cell: companies, drives, rounds (with their coding contests), offers, exports and the placement record.", ["placement.manage", "contests.manage", "students.view"]),
     t("iqac_coordinator", "IQAC coordinator", "organization", "NIRF and NAAC data: programs and intakes, the tables and the downloads.", ["accreditation.manage", "students.view", "reports.view"]),
     t("research_coordinator", "Research coordinator", "organization", "The research cell: verifies faculty's publications, patents, projects, consultancy and PhD scholars.", ["research.manage", "accreditation.view"]),
+    t("alumni_office", "Alumni office", "organization", "The alumni network: the register, notices and events, and moderating posts.", ["alumni.manage"]),
   ],
   coaching: [
     t("center_head", "Center head", "organization", "Runs the institute: batches, faculty, tests, admissions and reports. Not settings or roles.", LEADERSHIP),
@@ -152,6 +155,7 @@ export const ROLE_TEMPLATES: Record<OrgType, RoleTemplate[]> = {
       "exams.manage", "contests.manage", "students.view", "reports.view", "notices.manage",
     ]),
     t("accountant", "Accountant", "organization", "Fees: plans, collecting at the counter, concessions, receipts and fee reports; prepares the staff payroll.", ["fees.manage", "students.view", "payroll.prepare"]),
+    t("alumni_office", "Alumni office", "organization", "The alumni network: the register, notices and events, and moderating posts.", ["alumni.manage"]),
   ],
   cohort: [
     t("teaching_assistant", "Teaching assistant", "group", "Helps mentors: grades work, takes attendance, answers in discussions.", [

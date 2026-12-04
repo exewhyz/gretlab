@@ -4,6 +4,8 @@ import { z } from "zod"
 
 import { byName } from "@/lib/by-name"
 import { pathName } from "@/features/campus/people"
+import { recordGraduates } from "@/features/alumni/graduates"
+import { welcomeAlumni } from "@/features/alumni/welcome"
 import {
   canFor,
   orgContext,
@@ -214,6 +216,14 @@ export async function promote(
           .set({ status })
           .where(sql.inArray(enrolments.id, ids))
     }
+    await recordGraduates(
+      tx,
+      ctx.org.id,
+      from.endsOn,
+      plan
+        .filter((p) => p.kind === "graduated")
+        .map((p) => ({ userId: p.userId, groupId: p.groupId }))
+    )
     const moving = plan.filter(
       (p) => p.kind === "moved" || p.kind === "repeated"
     )
@@ -228,6 +238,10 @@ export async function promote(
     // Graduates and leavers of the current year leave their classes now.
     else if (from.isCurrent) await syncPlaces(tx, ctx, from.id)
   })
+  await welcomeAlumni(
+    ctx,
+    plan.filter((p) => p.kind === "graduated").map((p) => p.userId)
+  )
   await writeAudit(
     ctx,
     "records.promote",

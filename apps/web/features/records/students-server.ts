@@ -34,6 +34,8 @@ import { z } from "zod"
 import { byName } from "@/lib/by-name"
 import { anyGroupGrant, pathName } from "@/features/campus/people"
 import { campusOf } from "@/features/campus/server"
+import { recordGraduates } from "@/features/alumni/graduates"
+import { welcomeAlumni } from "@/features/alumni/welcome"
 import { freeHandles, today } from "@/features/catalog/server"
 import { rolePermissions } from "@/features/orgs/access"
 import {
@@ -594,7 +596,12 @@ export async function setStatus(
       .set({ status })
       .where(eq(enrolments.id, enrolment.id))
     await place(tx, ctx, id, status === "active" ? enrolment.groupId : null)
+    if (status === "graduated")
+      await recordGraduates(tx, ctx.org.id, year.endsOn, [
+        { userId: id, groupId: enrolment.groupId },
+      ])
   })
+  if (status === "graduated") await welcomeAlumni(ctx, [id])
   await writeAudit(
     ctx,
     "records.student_status",
