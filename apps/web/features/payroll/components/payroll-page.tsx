@@ -48,6 +48,7 @@ import type { ApiResult } from "@/lib/api/types"
 import { useDebounced } from "@/lib/use-debounced"
 
 import { RunsTab } from "./runs"
+import { YearEndTab } from "./year-end"
 
 type Structures = ApiResult<typeof listStructures>
 type Structure = Structures["structures"][number]
@@ -67,6 +68,7 @@ export function PayrollPage({ slug }: { slug: string }) {
           <TabsTrigger value="runs">Months</TabsTrigger>
           <TabsTrigger value="staff">Staff pay</TabsTrigger>
           <TabsTrigger value="structures">Structures</TabsTrigger>
+          <TabsTrigger value="year-end">Year end</TabsTrigger>
           <TabsTrigger value="settings">Settings</TabsTrigger>
         </TabsList>
         <TabsContent value="runs" className="min-w-0 pt-4">
@@ -77,6 +79,9 @@ export function PayrollPage({ slug }: { slug: string }) {
         </TabsContent>
         <TabsContent value="structures" className="min-w-0 pt-4">
           <StructuresTab slug={slug} />
+        </TabsContent>
+        <TabsContent value="year-end" className="min-w-0 pt-4">
+          <YearEndTab slug={slug} />
         </TabsContent>
         <TabsContent value="settings" className="min-w-0 pt-4">
           <SettingsTab slug={slug} />
@@ -756,6 +761,8 @@ function SettingsForm({ slug, data }: { slug: string; data: Settings }) {
     pfBasis: data.settings.pfBasis,
     payDay: String(data.settings.payDay),
     debitAccount: "",
+    tan: data.settings.tan,
+    employerPan: data.settings.employerPan,
   })
   const save = useMutation({
     mutationFn: () =>
@@ -836,6 +843,24 @@ function SettingsForm({ slug, data }: { slug: string; data: Settings }) {
             onChange={(e) => setF({ ...f, debitAccount: e.target.value })}
           />
         </Field>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="TAN" help="For Form 16 and the 24Q data.">
+            <TextInput
+              value={f.tan}
+              disabled={disabled}
+              placeholder="BLRA12345B"
+              onChange={(e) => setF({ ...f, tan: e.target.value })}
+            />
+          </Field>
+          <Field label="Institution's PAN">
+            <TextInput
+              value={f.employerPan}
+              disabled={disabled}
+              placeholder="AAATN1234F"
+              onChange={(e) => setF({ ...f, employerPan: e.target.value })}
+            />
+          </Field>
+        </div>
         {save.error && (
           <FormMessage message={{ text: save.error.message, kind: "err" }} />
         )}

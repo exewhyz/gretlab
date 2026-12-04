@@ -8,6 +8,7 @@ import {
   users,
   type User,
 } from "@workspace/db"
+import { ecrLine } from "@workspace/judge"
 import { z } from "zod"
 
 import { notify } from "@/features/notifications/server"
@@ -27,6 +28,7 @@ import { orgPages } from "@/lib/paths"
 import { unseal } from "@/lib/sealed"
 
 import { payrollContext, payrollDesk, readPayrollSettings, SEAL } from "./setup"
+import { myYears } from "./year-end"
 
 /*
  * What an approved month gives: payslips (each staff member's own under My payslips, any of them
@@ -110,6 +112,8 @@ export async function myPayslips(slug: string, user: User) {
     )
     .orderBy(desc(payrollRuns.month))
   return {
+    /** Financial years with approved pay here: each has a Form 16 Part B. */
+    years: await myYears(ctx.org.id, user.id),
     payslips: rows.map(({ run, line }) => ({
       runId: run.id,
       month: run.month,
@@ -304,13 +308,22 @@ async function approvedRun(slug: string, user: User, runId: string) {
   return { ctx, run, lines }
 }
 
-export const FILES = ["bank", "register", "pf", "esi", "pt", "tds"] as const
+export const FILES = [
+  "bank",
+  "register",
+  "pf",
+  "ecr",
+  "esi",
+  "pt",
+  "tds",
+] as const
 export type PayrollFile = (typeof FILES)[number]
 
 const FILE_NAME: Record<PayrollFile, string> = {
   bank: "bank transfer file",
   register: "salary register",
   pf: "PF summary",
+  ecr: "PF ECR file",
   esi: "ESI summary",
   pt: "professional tax summary",
   tds: "TDS summary",
@@ -328,6 +341,34 @@ export async function payrollFile(
   const settings = readPayrollSettings(ctx.org.moduleSettings)
   const name = (l: (typeof lines)[number]) => l.name ?? l.email
   const d = (l: Line) => l.detail as unknown as Detail
+  if (file === "ecr") {
+    // EPFO's upload: one line per member with PF this month and a UAN; no header.
+    const members = lines.filter((l) => d(l.line).pfEmployee > 0)
+    const withUan = members.filter((l) => open(l.pay?.uan))
+    const body = withUan
+      .map((l) =>
+        ecrLine({
+          uan: open(l.pay?.uan),
+          name: name(l),
+          line: {
+            ...l.line,
+            detail: d(l.line),
+          } as unknown as Parameters<typeof ecrLine>[0]["line"],
+        })
+      )
+      .join("\n")
+    const missing = members.length - withUan.length
+    await writeAudit(
+      ctx,
+      "payroll.download",
+      `Downloaded the ${FILE_NAME[file]} for ${run.month}${missing ? ` (${missing} without a UAN left out)` : ""}`
+    )
+    return {
+      filename: `ECR-${run.month}.txt`,
+      body: body + "\n",
+      type: "text/plain; charset=utf-8",
+    }
+  }
   let rows: unknown[][]
   if (file === "bank") {
     rows = [
@@ -461,5 +502,6 @@ export async function payrollFile(
   return {
     filename: `${file}-${run.month}.csv`,
     body: csv(rows),
+    type: "text/csv; charset=utf-8",
   }
 }

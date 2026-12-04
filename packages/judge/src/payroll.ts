@@ -610,3 +610,107 @@ export function runTotals(lines: ReturnType<typeof storedLine>[]) {
     pt: sum((l) => l.detail.pt),
   }
 }
+
+/**
+ * One member's line of EPFO's ECR (Electronic Challan cum Return) upload, from a month's stored
+ * line: UAN, name, gross wages, EPF wages, EPS wages, EDLI wages (on the pension ceiling, as EPS),
+ * the member's share, the pension share, the employer's EPF share, NCP (unpaid) days and refunds,
+ * joined by "#~#". Names keep letters, dots and single spaces, in capitals, as the upload accepts.
+ */
+export function ecrLine(input: {
+  uan: string
+  name: string
+  line: ReturnType<typeof storedLine>
+}) {
+  const d = input.line.detail
+  const name = input.name
+    .toUpperCase()
+    .replace(/[^A-Z. ]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+  return [
+    input.uan,
+    name,
+    Math.round(input.line.gross),
+    d.pfWage,
+    d.epsWage,
+    d.epsWage,
+    d.pfEmployee,
+    d.employer.eps,
+    d.employer.epf,
+    Math.round(input.line.unpaidDays),
+    0,
+  ].join("#~#")
+}
+
+/**
+ * Form 16 Part B for a financial year: salary from the approved months here (what isn't taxable
+ * shown as exempt), salary declared from earlier in the year, the standard deduction, Chapter
+ * VI-A deductions (old regime only), the tax on it by the same rules the months used, and the TDS
+ * deducted against it. `balance` is tax still payable (negative: deducted beyond the tax).
+ */
+export function form16PartB(input: {
+  months: { gross: number; taxable: number; tds: number }[]
+  prior: { taxable: number; tds: number }
+  regime: "new" | "old"
+  declared: number
+  tax: TaxRules
+}) {
+  const sum = (f: (m: (typeof input.months)[number]) => number) =>
+    input.months.reduce((s, m) => s + f(m), 0)
+  const gross = sum((m) => m.gross)
+  const salaryHere = sum((m) => m.taxable)
+  const totalSalary = salaryHere + input.prior.taxable
+  const result = incomeTax(
+    totalSalary,
+    { regime: input.regime, declared: input.declared },
+    input.tax
+  )
+  const regime = input.tax[input.regime]
+  const tdsHere = sum((m) => m.tds)
+  return {
+    gross,
+    exempt: gross - salaryHere,
+    salaryHere,
+    salaryEarlier: input.prior.taxable,
+    totalSalary,
+    standardDeduction: Math.min(regime.standardDeduction, totalSalary),
+    chapterVIA: input.regime === "old" ? Math.max(0, input.declared) : 0,
+    taxable: result.taxable,
+    slabTax: result.slabTax,
+    rebate: result.rebate,
+    surcharge: result.surcharge,
+    cess: result.cess,
+    tax: result.total,
+    tdsHere,
+    tdsEarlier: input.prior.tds,
+    balance: result.total - tdsHere - input.prior.tds,
+  }
+}
+
+/** A financial year's quarter (1 April–June … 4 January–March) as its months. */
+export function quarterMonths(fy: string, quarter: 1 | 2 | 3 | 4) {
+  const start = Number(fy.slice(0, 4))
+  return [0, 1, 2].map((i) => {
+    const m = 3 + (quarter - 1) * 3 + i // 0-based month from January of `start`
+    const year = start + Math.floor(m / 12)
+    return `${year}-${String((m % 12) + 1).padStart(2, "0")}`
+  })
+}
+
+/**
+ * The day a month's salary is paid and its tax deducted, as dd/mm/yyyy (the returns' form): a pay
+ * day up to the 10th is early next month (the month just worked); a later one is in the month
+ * itself (a day it doesn't have is its last).
+ */
+export function paymentDate(month: string, payDay: number) {
+  const y = Number(month.slice(0, 4))
+  const m = Number(month.slice(5, 7)) - 1 // 0-based
+  const at =
+    payDay <= 10 ? new Date(Date.UTC(y, m + 1, 1)) : new Date(Date.UTC(y, m, 1))
+  const last = new Date(
+    Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 0)
+  ).getUTCDate()
+  const day = Math.min(Math.max(1, payDay), last)
+  return `${String(day).padStart(2, "0")}/${String(at.getUTCMonth() + 1).padStart(2, "0")}/${at.getUTCFullYear()}`
+}

@@ -10,7 +10,7 @@ export const GET = route({ access: "user" }, async ({ user, params }) => {
   const file = params.file as PayrollFile
   if (!FILES.includes(file))
     throw new ApiError(404, "not_found", "No such file.")
-  const { filename, body } = await payrollFile(
+  const { filename, body, type } = await payrollFile(
     params.slug ?? "",
     user,
     params.id ?? "",
@@ -18,7 +18,7 @@ export const GET = route({ access: "user" }, async ({ user, params }) => {
   )
   return new Response(body, {
     headers: {
-      "content-type": "text/csv; charset=utf-8",
+      "content-type": type,
       "content-disposition": `attachment; filename="${filename}"`,
       "cache-control": "private, no-store",
     },

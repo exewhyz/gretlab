@@ -44,6 +44,9 @@ export interface PayrollSettings {
   payDay: number
   /** Sealed. */
   debitAccount: string
+  /** The employer's TAN and PAN, for Form 16 and the 24Q data. */
+  tan: string
+  employerPan: string
 }
 
 export function readPayrollSettings(moduleSettings: unknown): PayrollSettings {
@@ -54,6 +57,8 @@ export function readPayrollSettings(moduleSettings: unknown): PayrollSettings {
     pfBasis: p?.pfBasis === "full" ? "full" : "ceiling",
     payDay: typeof p?.payDay === "number" ? p.payDay : 1,
     debitAccount: typeof p?.debitAccount === "string" ? p.debitAccount : "",
+    tan: typeof p?.tan === "string" ? p.tan : "",
+    employerPan: typeof p?.employerPan === "string" ? p.employerPan : "",
   }
 }
 
@@ -119,6 +124,8 @@ export async function savePayrollSettings(
     debitAccount: input.debitAccount
       ? seal(SEAL, input.debitAccount)
       : before.debitAccount,
+    tan: input.tan,
+    employerPan: input.employerPan,
   }
   await getDb()
     .update(organizations)
@@ -145,6 +152,18 @@ export async function savePayrollSettings(
         : []),
       ...(input.debitAccount
         ? [{ field: "Account paid from", from: "—", to: "changed" }]
+        : []),
+      ...(before.tan !== next.tan
+        ? [{ field: "TAN", from: before.tan || "—", to: next.tan || "—" }]
+        : []),
+      ...(before.employerPan !== next.employerPan
+        ? [
+            {
+              field: "Employer's PAN",
+              from: before.employerPan || "—",
+              to: next.employerPan || "—",
+            },
+          ]
         : []),
     ],
   })

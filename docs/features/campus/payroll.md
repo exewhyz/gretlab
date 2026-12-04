@@ -82,8 +82,27 @@ Everything is in the activity log, without amounts or account numbers.
     employer's PF and ESI;
   - **PF, ESI, professional tax and TDS summaries** with what each filing needs.
 
+The month's page also gives the **PF ECR file**, EPFO's text upload: one line per member with a
+UAN (anyone without one is left out, and the download's log entry says how many).
+
+## Year end
+
+**Payroll › Year end** shows each financial year's staff with their pay and TDS:
+
+- **Form 16 Part B** for each person: salary from the approved months, what isn't taxable, pay
+  declared from earlier in the year, the standard deduction, Chapter VI-A deductions (old regime),
+  the tax by the year's rules, and the TDS deducted. Staff download their own from **My
+  payslips**. Part A (the TDS certificate) comes from TRACES; issue the two together, signed.
+- **24Q data** for each quarter: Annexure I, one row per salary payment under section 192 with the
+  date it was paid (your pay day: up to the 10th is early the next month, later is in the month
+  worked), and with the fourth quarter, Annexure II, each person's year. Load them into NSDL's
+  return software with the challans you deposited.
+
+Set the institution's **TAN** and **PAN** under Settings first; they're printed on Form 16.
+
 These files hold full account and PAN numbers, so only people who may see payroll get them, and
 each download is logged. Filing PF, ESI, professional tax and TDS returns stays your
 institution's job: check the figures before you file.
 
-Not included yet: gratuity, statutory bonus, Form 16 and the return files themselves (ECR, 24Q).
+Not included yet: gratuity and statutory bonus. GretLab files nothing: the ECR is uploaded on
+EPFO's portal, and the 24Q return is made in NSDL's software from the data.

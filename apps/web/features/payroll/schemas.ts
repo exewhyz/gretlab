@@ -116,4 +116,23 @@ export const payrollSettingsSchema = z.object({
     /^[0-9]{9,18}$/,
     "An account number, 9 to 18 digits"
   ),
+  /** The employer's TAN (for TDS) and PAN, printed on Form 16 and the 24Q data. */
+  tan: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .refine(
+      (v) => v === "" || /^[A-Z]{4}[0-9]{5}[A-Z]$/.test(v),
+      "A TAN, like BLRA12345B"
+    )
+    .default(""),
+  employerPan: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .refine(
+      (v) => v === "" || /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(v),
+      "A PAN, like AAATN1234F"
+    )
+    .default(""),
 })

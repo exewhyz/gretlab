@@ -145,6 +145,7 @@ const PAYROLL_FILES = [
   ["bank", "Bank transfer (CSV)"],
   ["register", "Salary register (CSV)"],
   ["pf", "PF summary (CSV)"],
+  ["ecr", "PF ECR file (for EPFO)"],
   ["esi", "ESI summary (CSV)"],
   ["pt", "Professional tax (CSV)"],
   ["tds", "TDS summary (CSV)"],

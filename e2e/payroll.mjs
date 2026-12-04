@@ -6,7 +6,7 @@
  *   node e2e/payroll.mjs http://localhost:3100 /tmp/gretlab-e2e/
  */
 import { execFileSync } from "node:child_process"
-import { mkdirSync } from "node:fs"
+import { mkdirSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 
 const ROOT = new URL("../", import.meta.url).pathname
@@ -185,6 +185,32 @@ try {
   check("…with names that look like formulas made safe", register.text.includes(`"'=HYPERLINK`) && !register.text.includes(`"=HYPERLINK`), register.text.split("\n")[1]?.slice(0, 80))
   const pf = await fetchAs("pay-acc@example.com", `${P}/runs/${april.run.id}/files/pf`)
   check("the PF summary: UAN, EPF and EPS wages, both shares", pf.text.includes("100200300400") && pf.text.includes("25000") && pf.text.includes("15000") && pf.text.includes("1250"), pf.text)
+  const ecr = await fetchAs("pay-acc@example.com", `${P}/runs/${april.run.id}/files/ecr`)
+  check("the PF ECR file is EPFO's text: UAN, name in capitals, wages, shares, unpaid days", ecr.type.startsWith("text/plain") && ecr.text.trim() === "100200300400#~#PAY T NAME#~#69220#~#25000#~#15000#~#15000#~#3000#~#1250#~#1750#~#3#~#0", ecr.text)
+  check("…and its download is logged", Number(psql(`select count(*) from audit_log where org_id='${orgId}' and action='payroll.download' and summary like '%PF ECR file%'`)) === 1)
+  // ---------- year end: Form 16 Part B and the 24Q data
+  check("a TAN that isn't one is refused", (await acc(`${P}/settings`, { method: "PUT", body: { state: "Karnataka", pfBasis: "ceiling", payDay: 1, tan: "12345", employerPan: "" } })).status === 400)
+  check("the employer's TAN and PAN are kept", (await acc(`${P}/settings`, { method: "PUT", body: { state: "Karnataka", pfBasis: "ceiling", payDay: 1, tan: "blra12345b", employerPan: "AAATN1234F" } })).json?.settings?.tan === "BLRA12345B")
+  const ye = (await acc(`${P}/year-end`)).json
+  const yeT = ye?.items?.find((x) => x.name === "pay-t Name")
+  check("year end lists who was paid in the year, with pay and TDS", ye?.fy === "2026-27" && yeT?.months === 1 && yeT.gross === 69220, JSON.stringify(ye).slice(0, 300))
+  check("a teacher can't open year end", (await teacher(`${P}/year-end`)).status === 403)
+  const f16 = await fetchAs("pay-acc@example.com", `${P}/form16/2026-27/${uid("pay-t")}`)
+  const f16Doc = f16.status === 200 ? await PDFDocument.load(f16.bytes).catch(() => null) : null
+  if (f16.status === 200) writeFileSync(SHOTS + "form16-part-b.pdf", f16.bytes)
+  check("the office downloads a person's Form 16 Part B", f16.type === "application/pdf" && f16Doc?.getTitle()?.startsWith("Form 16 Part B, 2026-27"), `${f16.status} ${f16.type}`)
+  check("…logged", Number(psql(`select count(*) from audit_log where org_id='${orgId}' and summary like 'Downloaded Form 16 Part B%'`)) === 1)
+  check("staff download their own", (await fetchAs("pay-t@example.com", `${P}/form16/2026-27/me`)).type === "application/pdf")
+  check("…not a colleague's", (await fetchAs("pay-t@example.com", `${P}/form16/2026-27/${uid("pay-ap")}`)).status === 404)
+  check("…nor a year with no pay", (await fetchAs("pay-t@example.com", `${P}/form16/2024-25/me`)).status === 404)
+  check("My payslips offers each year's Form 16", (await teacher(`${P}/mine`)).json?.years?.includes("2026-27"))
+  const q1 = await fetchAs("pay-acc@example.com", `${P}/tds-return?fy=2026-27&quarter=1&part=deductees`)
+  check("24Q Annexure I: each payment under section 192, paid on the pay day, with the PAN", q1.type.startsWith("text/csv") && q1.text.includes('"ABCDE1234F","pay-t Name","192","01/05/2026","69220","0","01/05/2026"'), q1.text.slice(0, 400))
+  check("…a quarter with nothing approved is not found", (await fetchAs("pay-acc@example.com", `${P}/tds-return?fy=2026-27&quarter=3&part=deductees`)).status === 404)
+  check("Annexure II goes with the fourth quarter only", (await acc(`${P}/tds-return?fy=2026-27&quarter=1&part=salary`)).json?.error?.code === "fourth_quarter")
+  const q4 = await fetchAs("pay-acc@example.com", `${P}/tds-return?fy=2026-27&quarter=4&part=salary`)
+  check("24Q Annexure II: each person's year, as Form 16 works it out", q4.text.includes('"ABCDE1234F","pay-t Name","01/04/2026","30/04/2026","New (115BAC)","69220"'), q4.text.slice(0, 500))
+  check("…each download logged", Number(psql(`select count(*) from audit_log where org_id='${orgId}' and summary like 'Downloaded the 24Q%'`)) === 2)
   const pt = await fetchAs("pay-acc@example.com", `${P}/runs/${april.run.id}/files/pt`)
   check("the professional tax summary names the state", pt.text.includes("Karnataka") && pt.text.includes("200"), pt.text)
   check("the ESI summary has nobody above ESI's ceiling", (await fetchAs("pay-acc@example.com", `${P}/runs/${april.run.id}/files/esi`)).text.trim().split("\n").length === 1)
@@ -260,6 +286,11 @@ try {
     await ap.getByRole("tab", { name: "Structures" }).click()
     await ap.getByTestId("salary-structure").first().waitFor({ timeout: 15000 })
     await ap.screenshot({ path: SHOTS + "payroll-structures.png", fullPage: true })
+    await ap.getByRole("tab", { name: "Year end" }).click()
+    await ap.getByTestId("year-end-row").first().waitFor({ timeout: 30000 })
+    check("the Year end tab lists the year's staff with their Form 16", await ap.getByRole("link", { name: "Form 16 Part B for pay-t Name" }).isVisible())
+    await ap.waitForTimeout(400)
+    await ap.screenshot({ path: SHOTS + "payroll-year-end.png", fullPage: true })
     const aphone = await open("pay-acc@example.com", 390)
     await aphone.goto(`${BASE}/orgs/pay-college/manage/payroll/runs/${may.run.id}`)
     await aphone.getByTestId("payroll-line").first().waitFor({ timeout: 30000 })

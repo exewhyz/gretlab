@@ -6,6 +6,15 @@ description: What's new in GretLab, newest first.
 What changed for the people using GretLab, newest first. Fixes and changes that don't show to anyone
 aren't listed.
 
+## 5 December 2026
+
+### Payroll: year end
+
+- Each approved month gives the **PF ECR file** for EPFO's upload.
+- **Payroll › Year end**: each person's **Form 16 Part B**, and each quarter's **24Q data**
+  (deductees, and the year's salary details with the fourth quarter) for NSDL's return software.
+  Staff download their own Form 16 from My payslips. Set your TAN and PAN in the payroll settings.
+
 ## 4 December 2026
 
 ### Payroll: pay earlier in the year

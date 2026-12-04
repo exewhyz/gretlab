@@ -27,6 +27,25 @@ export function MyPayslips({ slug }: { slug: string }) {
   return (
     <div className="grid min-w-0 gap-4 *:min-w-0">
       <PageTitle>My payslips</PageTitle>
+      {data.years.length > 0 && (
+        <p className="text-body-sm text-body" data-testid="my-form16">
+          Form 16 Part B:{" "}
+          {data.years.map((fy, i) => (
+            <span key={fy}>
+              {i > 0 && " · "}
+              <a
+                href={`/api/v1/orgs/${slug}/payroll/form16/${fy}/me`}
+                target="_blank"
+                rel="noreferrer"
+                className="text-primary underline-offset-2 hover:underline"
+              >
+                {fy}
+              </a>
+            </span>
+          ))}
+          . Your employer gives you Part A from TRACES with it.
+        </p>
+      )}
       {data.payslips.length === 0 ? (
         <p className="text-body-sm text-body">
           No payslips yet. They appear here once a month&apos;s payroll is

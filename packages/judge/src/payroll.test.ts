@@ -12,6 +12,10 @@ import {
   pfFor,
   professionalTax,
   prorate,
+  ecrLine,
+  form16PartB,
+  paymentDate,
+  quarterMonths,
   runTotals,
   storedLine,
   startingRules,
@@ -458,4 +462,123 @@ test("what a month's line keeps, and the month's totals from its lines", () => {
   )
   assert.equal(totals.esiEmployer, small.detail.employer.esi)
   assert.equal(totals.pt, 0)
+})
+
+test("an ECR line: EPFO's #~# fields, wages and shares from the stored line", () => {
+  const structure: SalaryComponent[] = [
+    {
+      key: "basic",
+      name: "Basic",
+      type: "earning",
+      calc: "fixed",
+      pf: true,
+      esi: false,
+      taxable: true,
+      prorated: true,
+    },
+    {
+      key: "hra",
+      name: "HRA",
+      type: "earning",
+      calc: "fixed",
+      pf: false,
+      esi: false,
+      taxable: true,
+      prorated: true,
+    },
+  ]
+  const line = storedLine(
+    payrollLine({
+      rules,
+      structure,
+      amounts: { basic: 40000, hra: 10000 },
+      month: "2026-04",
+      unpaidDays: 3,
+      state: "",
+      pfBasis: "ceiling",
+      gender: "female",
+      regime: "new",
+      declared: 0,
+      adjustments: [],
+      sofar: { taxable: 0, tds: 0 },
+    }),
+    rules
+  )
+  // Gross 45,000 (27 of 30 days); PF on the 15,000 ceiling: 1,800 each, 1,250 to pension, 550 EPF.
+  assert.equal(
+    ecrLine({ uan: "100200300400", name: "Asha  Rao", line }),
+    "100200300400#~#ASHA RAO#~#45000#~#15000#~#15000#~#15000#~#1800#~#1250#~#550#~#3#~#0"
+  )
+  // A name with characters EPFO's upload refuses keeps letters, spaces and dots only.
+  assert.match(
+    ecrLine({ uan: "1", name: "D'Souza, J. (Dr)", line }),
+    /#~#D SOUZA J. DR#~#/
+  )
+})
+
+test("Form 16 Part B: the year's salary, deductions and tax, against the TDS deducted", () => {
+  const months = [
+    { gross: 60000, taxable: 55000, tds: 2000 },
+    { gross: 60000, taxable: 55000, tds: 2000 },
+  ]
+  const b = form16PartB({
+    months,
+    prior: { taxable: 300000, tds: 10000 },
+    regime: "old",
+    declared: 150000,
+    tax: rules.tax,
+  })
+  assert.equal(b.gross, 120000)
+  // The components that aren't taxable (here 5,000 a month) are shown as exempt.
+  assert.equal(b.exempt, 10000)
+  assert.equal(b.salaryHere, 110000)
+  assert.equal(b.salaryEarlier, 300000)
+  assert.equal(b.totalSalary, 410000)
+  assert.equal(b.standardDeduction, rules.tax.old.standardDeduction)
+  assert.equal(b.chapterVIA, 150000)
+  const expected = incomeTax(
+    410000,
+    { regime: "old", declared: 150000 },
+    rules.tax
+  )
+  assert.equal(b.taxable, expected.taxable)
+  assert.equal(b.tax, expected.total)
+  assert.equal(b.tdsHere, 4000)
+  assert.equal(b.tdsEarlier, 10000)
+  assert.equal(b.balance, expected.total - 14000)
+  // The new regime has no Chapter VI-A deductions.
+  assert.equal(
+    form16PartB({
+      months,
+      prior: { taxable: 0, tds: 0 },
+      regime: "new",
+      declared: 150000,
+      tax: rules.tax,
+    }).chapterVIA,
+    0
+  )
+})
+
+test("a financial year's quarters, and the day a month's salary is paid (as dd/mm/yyyy)", () => {
+  assert.deepEqual(quarterMonths("2026-27", 1), [
+    "2026-04",
+    "2026-05",
+    "2026-06",
+  ])
+  assert.deepEqual(quarterMonths("2026-27", 3), [
+    "2026-10",
+    "2026-11",
+    "2026-12",
+  ])
+  assert.deepEqual(quarterMonths("2026-27", 4), [
+    "2027-01",
+    "2027-02",
+    "2027-03",
+  ])
+  // A pay day up to the 10th is early next month; a later one is in the month worked.
+  assert.equal(paymentDate("2026-04", 1), "01/05/2026")
+  assert.equal(paymentDate("2026-12", 7), "07/01/2027")
+  assert.equal(paymentDate("2026-04", 28), "28/04/2026")
+  // A day the month doesn't have is its last.
+  assert.equal(paymentDate("2027-02", 31), "28/02/2027")
 })
