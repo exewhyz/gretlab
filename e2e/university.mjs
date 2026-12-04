@@ -397,6 +397,20 @@ const plCsv = await fetch(`${BASE}/api/v1${U}/oversight/placements?format=csv&ye
 const plText = await plCsv.text()
 check("placements download as CSV, one line a college, logged", plCsv.status === 200 && plText.includes('"First College","FC1","2","2","1","50"') && psql(`select count(*) from audit_log where org_id='${id("uni-u")}' and action='university.export'`) === "1", plText.slice(0, 300))
 
+// ---------- NIRF figures in oversight
+const nf = (await vc(`${U}/oversight/nirf`)).json
+const nfc = nf?.items?.find((c) => c.code === "FC1")?.figures
+check("NIRF: each college's own current year, students from its enrolments", nfc?.year === "2026-27" && nfc.students === 2 && nfc.programs === 0 && typeof nfc.faculty === "number", JSON.stringify(nfc))
+check("…without programs marked, no graduation or pass figures", nfc?.inTimePercent === null && nfc.passPercent === null)
+psql(`insert into accreditation_programs(org_id,group_id,level,duration_years) values ('${C1}','${cls.id}','ug',4)`)
+const nfp = (await vc(`${U}/oversight/nirf`)).json?.items?.find((c) => c.code === "FC1")?.figures
+check("…with a program marked, its strength and the year's results", nfp?.programs === 1 && nfp.students === 2 && nfp.appeared === 2 && nfp.passed === 1 && nfp.passPercent === 50, JSON.stringify(nfp))
+check("…totals only: no staff or student names", !/uni-|Name|@/.test(JSON.stringify(nf?.items?.map((c) => c.figures))))
+check("a member who doesn't oversee can't see them", (await teacher(`${U}/oversight/nirf`)).status === 403)
+check("another university sees none of this college's", !JSON.stringify((await u2("/orgs/uni-u2/oversight/nirf")).json ?? {}).includes("FC1"))
+const nfCsv = await fetch(`${BASE}/api/v1${U}/oversight/nirf?format=csv`, { headers: { cookie: `next-auth.session-token=${await session("uni-vc@example.com")}` } })
+check("NIRF figures download as CSV, logged", nfCsv.status === 200 && (await nfCsv.text()).includes('"First College","FC1","2026-27","1","2"') && psql(`select count(*) from audit_log where org_id='${id("uni-u")}' and action='university.export'`) === "2")
+
 // ---------- the pages
 const browser = await chromium.launch()
 const errors = []
@@ -526,11 +540,20 @@ try {
   check("the Placements tab lists each college", (await up.getByTestId("oversight-placements").first().innerText()).includes("internship only"))
   await up.waitForTimeout(400)
   await up.screenshot({ path: SHOTS + "university-oversight-placements.png", fullPage: true })
+  await up.getByRole("tab", { name: "NIRF" }).click()
+  await up.getByTestId("oversight-nirf").first().waitFor({ timeout: 30000 })
+  check("the NIRF tab lists each college's year", (await up.getByTestId("oversight-nirf").first().innerText()).includes("2026-27"))
+  await up.waitForTimeout(400)
+  await up.screenshot({ path: SHOTS + "university-oversight-nirf.png", fullPage: true })
   const ovPhone = await open("uni-vc@example.com", 390)
   await ovPhone.goto(`${BASE}${U}/manage/oversight`)
   await ovPhone.getByTestId("oversight-college").first().waitFor({ timeout: 30000 })
   check("the overview on a phone, without sideways scrolling", await ovPhone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1))
   await ovPhone.screenshot({ path: SHOTS + "university-oversight-phone.png", fullPage: true })
+  await ovPhone.getByRole("tab", { name: "NIRF" }).click()
+  await ovPhone.getByTestId("oversight-nirf").first().waitFor({ timeout: 30000 })
+  check("the NIRF tab on a phone, without sideways scrolling", await ovPhone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1))
+  await ovPhone.screenshot({ path: SHOTS + "university-oversight-nirf-phone.png", fullPage: true })
   const regPhone = await open("uni-vc@example.com", 390)
   await regPhone.goto(`${BASE}${U}/manage/registrations`)
   await regPhone.getByRole("heading", { name: "Registrations" }).waitFor({ timeout: 30000 })

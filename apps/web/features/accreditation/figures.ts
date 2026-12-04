@@ -1,4 +1,12 @@
-import { getDb, sql, type User } from "@workspace/db"
+import {
+  academicYears,
+  accreditationPrograms,
+  getDb,
+  organizations,
+  orgGroups,
+  sql,
+  type User,
+} from "@workspace/db"
 import {
   OUTSIDE_INDIA,
   readAccreditationSettings,
@@ -24,8 +32,14 @@ const { sql: raw } = { sql: sql.sql }
 
 type Year = Awaited<ReturnType<typeof yearsOf>>[number]
 
+/** What the counts need of an organization: its id and its groups (a university reads a college's). */
+type Scope = {
+  org: Pick<OrgContext["org"], "id">
+  groups: OrgContext["groups"]
+}
+
 /** Each group with the program it belongs to (itself, or the nearest program above it). */
-function programMap(ctx: OrgContext, programIds: Set<string>) {
+function programMap(ctx: Scope, programIds: Set<string>) {
   const parent = new Map(ctx.groups.map((g) => [g.id, g.parentId]))
   const pairs: [string, string][] = []
   for (const g of ctx.groups) {
@@ -45,7 +59,7 @@ const n = (v: unknown) => Number(v ?? 0)
 
 /** 1. Sanctioned and total student strength, by program, from the year's enrolments. */
 async function strength(
-  ctx: OrgContext,
+  ctx: Scope,
   year: Year,
   programIds: Set<string>,
   state: string
@@ -86,7 +100,7 @@ async function strength(
  * year: `inStipulatedTime`), placed (a full-time offer standing), the median package of the
  * placed, and going to higher studies. A student's program is the one of their latest class.
  */
-async function outcomes(ctx: OrgContext, year: Year, programIds: Set<string>) {
+async function outcomes(ctx: Scope, year: Year, programIds: Set<string>) {
   return getDb().execute<Record<string, unknown>>(raw`
     with prog as ${programMap(ctx, programIds)},
     latest as (
@@ -137,7 +151,7 @@ async function outcomes(ctx: OrgContext, year: Year, programIds: Set<string>) {
  * one that logs teaching; owners and admins aren't faculty for holding everything), with their qualification, terms and experience (years before joining plus
  * years since, from their staff details).
  */
-async function faculty(ctx: OrgContext, year: Year) {
+async function faculty(ctx: Scope, year: Year) {
   const [row] = await getDb().execute<Record<string, unknown>>(raw`
     with f as (
       select m.user_id, m.profile
@@ -179,7 +193,7 @@ async function faculty(ctx: OrgContext, year: Year) {
  * university's when affiliated), how many passed everything they sat. A paper passes at its pass
  * marks and not absent; a university course at its external and total pass marks.
  */
-async function results(ctx: OrgContext, year: Year, programIds: Set<string>) {
+async function results(ctx: Scope, year: Year, programIds: Set<string>) {
   return getDb().execute<Record<string, unknown>>(raw`
     with prog as ${programMap(ctx, programIds)},
     belongs as (
@@ -581,5 +595,81 @@ function researchRows(
         detail: `${perYear(r.consultancy3)} a year per faculty member, ${fys}`,
       },
     ],
+  }
+}
+
+/**
+ * A college's NIRF figures for its own current academic year, for its university's Oversight
+ * (the owner's decision, 4 December 2026: every affiliated college, totals only): students,
+ * faculty and those with a PhD, students per faculty, the graduating batch in time, and the pass
+ * percentage. Without programs marked, students are the year's enrolments and the program-based
+ * figures are null. Read without a membership there: callers check the affiliation.
+ */
+export async function collegeNirf(orgId: string) {
+  const db = getDb()
+  const [groups, [year], programs, [org]] = await Promise.all([
+    db.select().from(orgGroups).where(sql.eq(orgGroups.orgId, orgId)),
+    db
+      .select()
+      .from(academicYears)
+      .where(sql.eq(academicYears.orgId, orgId))
+      .orderBy(
+        sql.desc(academicYears.isCurrent),
+        sql.desc(academicYears.startsOn)
+      )
+      .limit(1),
+    db
+      .select({ groupId: accreditationPrograms.groupId })
+      .from(accreditationPrograms)
+      .where(sql.eq(accreditationPrograms.orgId, orgId)),
+    db
+      .select({ moduleSettings: organizations.moduleSettings })
+      .from(organizations)
+      .where(sql.eq(organizations.id, orgId)),
+  ])
+  const scope: Scope = { org: { id: orgId }, groups }
+  if (!year) return null
+  const programIds = new Set(programs.map((p) => p.groupId))
+  const fac = await faculty(scope, year)
+  const faculty_ = n(fac.faculty)
+  const phd = n(fac.phd)
+  if (programIds.size === 0) {
+    const [row] = await db.execute<{ students: number }>(raw`
+      select count(*)::int as students from enrolments
+      where org_id = ${orgId} and year_id = ${year.id} and status in ('active', 'graduated')`)
+    const students = n(row?.students)
+    return {
+      year: year.name,
+      programs: 0,
+      students,
+      faculty: faculty_,
+      phd,
+      perFaculty: studentsPerFaculty(students, faculty_),
+      graduating: null,
+      inTime: null,
+      appeared: null,
+      passed: null,
+    }
+  }
+  const { state } = readAccreditationSettings(org?.moduleSettings)
+  const [str, out, res] = await Promise.all([
+    strength(scope, year, programIds, state),
+    outcomes(scope, year, programIds),
+    results(scope, year, programIds),
+  ])
+  const total = (rows: Record<string, unknown>[]) =>
+    rows.find((r) => n(r.total_row) === 1)
+  const students = n(total(str)?.students)
+  return {
+    year: year.name,
+    programs: programIds.size,
+    students,
+    faculty: faculty_,
+    phd,
+    perFaculty: studentsPerFaculty(students, faculty_),
+    graduating: n(total(out)?.admitted),
+    inTime: n(total(out)?.in_time),
+    appeared: n(total(res)?.appeared),
+    passed: n(total(res)?.passed),
   }
 }

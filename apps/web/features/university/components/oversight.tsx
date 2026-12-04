@@ -24,6 +24,7 @@ import type {
   universityCollege,
   universityOverview,
 } from "@/features/university/oversight"
+import type { universityNirf } from "@/features/university/nirf"
 import type { universityPlacements } from "@/features/university/placements"
 import { api } from "@/lib/api/client"
 import type { ApiResult } from "@/lib/api/types"
@@ -218,12 +219,16 @@ export function UniversityOversight({ slug }: { slug: string }) {
         <TabsList>
           <TabsTrigger value="colleges">Colleges</TabsTrigger>
           <TabsTrigger value="placements">Placements</TabsTrigger>
+          <TabsTrigger value="nirf">NIRF</TabsTrigger>
         </TabsList>
         <TabsContent value="colleges" className="min-w-0 pt-4">
           <CollegesTab slug={slug} />
         </TabsContent>
         <TabsContent value="placements" className="min-w-0 pt-4">
           <PlacementsTab slug={slug} />
+        </TabsContent>
+        <TabsContent value="nirf" className="min-w-0 pt-4">
+          <NirfTab slug={slug} />
         </TabsContent>
       </Tabs>
     </div>
@@ -442,6 +447,112 @@ export function UniversityCollegeView({
                 <td className="tabular-nums">{s.submissions}</td>
                 <td>
                   <PlacementCell placement={s.placement} />
+                </td>
+              </tr>
+            ))}
+          </Table>
+          <Pager
+            page={data.page}
+            pages={data.pages}
+            total={data.total}
+            perPage={data.perPage}
+            onPage={setPage}
+          />
+        </div>
+      )}
+    </div>
+  )
+}
+
+type Nirf = ApiResult<typeof universityNirf>
+
+const pct = (v: number | null | undefined) =>
+  v === null || v === undefined ? "—" : `${v}%`
+
+function NirfTab({ slug }: { slug: string }) {
+  const [q, setQ] = useState("")
+  const [page, setPage] = useState(1)
+  const query = useDebounced(q)
+  const { data, error, isPlaceholderData } = useQuery({
+    queryKey: ["org", slug, "oversight", "nirf", query, page],
+    queryFn: () =>
+      api<Nirf>(
+        `/orgs/${slug}/oversight/nirf?page=${page}&q=${encodeURIComponent(query)}`
+      ),
+    placeholderData: keepPreviousData,
+  })
+  if (!data) return <Loading error={error} />
+  return (
+    <div className="grid min-w-0 gap-4 *:min-w-0">
+      <p className="max-w-[70ch] text-body-sm text-body">
+        Each college&apos;s NIRF figures for its own current academic year, from
+        its records: totals only. Graduating in time and pass percentage need
+        the college to mark its programs (under NIRF and NAAC).
+      </p>
+      <div className="flex flex-wrap items-end gap-2">
+        <Search
+          label="Search colleges"
+          placeholder="Name or college code"
+          value={q}
+          onChange={(v) => {
+            setQ(v)
+            setPage(1)
+          }}
+        />
+        <a
+          className="text-body-sm text-primary underline-offset-2 hover:underline sm:ml-auto"
+          href={`/api/v1/orgs/${slug}/oversight/nirf?format=csv`}
+        >
+          Download (CSV)
+        </a>
+      </div>
+      {data.items.length === 0 ? (
+        <p className="text-body-sm text-body">
+          {query ? "No college matches." : "No affiliated colleges yet."}
+        </p>
+      ) : (
+        <div className={isPlaceholderData ? "opacity-60" : undefined}>
+          <Table
+            headers={[
+              "College",
+              "Students",
+              "Faculty",
+              "Per faculty",
+              "PhD",
+              "In time",
+              "Passed",
+            ]}
+          >
+            {data.items.map(({ id, name, code, figures: f }) => (
+              <tr key={id} data-testid="oversight-nirf">
+                <td>
+                  <span className="font-medium text-ink">{name}</span>
+                  {code && (
+                    <span className="ml-2 font-mono text-caption">{code}</span>
+                  )}
+                  <span className="block text-caption">
+                    {f
+                      ? `${f.year}${f.programs ? "" : " · programs not marked"}`
+                      : "No academic year"}
+                  </span>
+                </td>
+                <td className="tabular-nums">{f?.students ?? "—"}</td>
+                <td className="tabular-nums">{f?.faculty ?? "—"}</td>
+                <td className="tabular-nums">{f?.perFaculty ?? "—"}</td>
+                <td className="tabular-nums">{pct(f?.phdPercent)}</td>
+                <td className="tabular-nums">
+                  {pct(f?.inTimePercent)}
+                  {f?.graduating ? (
+                    <span className="block text-caption">
+                      of {f.graduating}
+                    </span>
+                  ) : null}
+                </td>
+                <td className="tabular-nums">
+                  {pct(f?.passPercent)}
+                  {f?.appeared ? (
+                    <span className="block text-caption">of {f.appeared}</span>
+                  ) : null}
                 </td>
               </tr>
             ))}
