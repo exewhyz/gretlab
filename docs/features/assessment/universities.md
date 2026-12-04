@@ -24,7 +24,8 @@ classes, timetable, attendance, fees and exams; the university reaches into it o
 ## What a university sees in its colleges
 
 Academics, student by student: registrations, internal and university marks, results, attendance
-figures and coding lab use. **Never** a college's fees, parents, hostel, transport, leave or staff
+figures, coding lab use and placement (the passing-out year, placed or not, and the company and
+package of the best offer). Each college's totals too: placement and NIRF figures. **Never** a college's fees, parents, hostel, transport, leave or staff
 details. It reaches a college only while the affiliation is active; ending it cuts access at once.
 Published results already on students' report cards stay there.
 
@@ -79,7 +80,18 @@ own work while affiliated. See [The content library](/features/coding/content-li
 
 **Academics › Oversight** shows each affiliated college: registered students, attendance over the
 last 90 days, the pass rate of the latest published results, and coding lab use over 30 days. Open a
-college for its registered students with the same.
+college for its registered students with the same, and each one's placement.
+
+- **Placements:** for a passing-out year, each college's students registered with you: eligible
+  (not opted out of placements), placed (a full-time offer with a package), offers, internships
+  only, and the highest and median package. Students registered elsewhere, or not registered yet,
+  aren't counted.
+- **NIRF:** each college's figures for its own current academic year, from its records, whether or
+  not it uses NIRF and NAAC data itself: students, faculty, students per faculty, faculty with a
+  PhD, the graduating batch in time and the pass percentage. The last two need the college to mark
+  its programs.
+
+Both download as CSV; each download is in your activity log.
 
 ## Plans
 

@@ -8,6 +8,15 @@ aren't listed.
 
 ## 4 December 2026
 
+### University oversight: placements and NIRF
+
+- A university's **Oversight** has two new tabs. **Placements** shows each affiliated college's
+  placement results for a passing-out year, counting its students registered with the
+  university; a college's page shows each registered student's placement.
+- **NIRF** shows each college's figures for its current academic year: students, faculty,
+  students per faculty, faculty with a PhD, graduating in time and pass percentage. Both download
+  as CSV. See [Universities](/features/assessment/universities/).
+
 ### Alumni
 
 - Graduates join an alumni register on their own when they're marked graduated (switch on

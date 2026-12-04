@@ -268,7 +268,10 @@ export function PrivacyPolicy({ facts }: { facts: LegalFacts }) {
             if your college is affiliated to a university in {site}, the university&apos;s staff
             whose role allows it see your academics: your name, your college&apos;s admission
             number, your registration, internal and university marks and results, your attendance
-            figures, and how many graded submissions you made in the coding lab. Never your email,
+            figures, how many graded submissions you made in the coding lab, and your placement:
+            your passing-out year and whether you&apos;re placed, with the company and package of
+            your best offer. It also sees your college&apos;s totals (students, faculty, results),
+            never a staff member&apos;s details. Never your email,
             fees, parents, hostel, transport, leave or the rest of your record, and nothing once
             your college stops being affiliated (published results stay on your report card).
           </Item>
