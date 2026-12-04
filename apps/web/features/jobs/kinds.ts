@@ -264,6 +264,37 @@ export const KINDS = {
    * Research records' citation counts from OpenAlex or Crossref (features/research/citations.ts),
    * 30 DOIs a step; started by the research cell, or weekly by the cron (no starter).
    */
+  /**
+   * Everyone's fee dues (features/fees/dues.ts), 2,000 students a step in id order; the last step
+   * clears rows for students fees no longer reach. Nightly from the cron, and when a plan changes.
+   */
+  "fees.dues": {
+    label: "Working out fee dues",
+    leaseMs: 3 * 60_000,
+    async step(_tx, job) {
+      if (!job.orgId) throw new Error("Fee dues need an organization")
+      const cursor = (job.cursor ?? {}) as {
+        after?: string | null
+        startedAt?: string | null
+      }
+      const { refreshDuesPart } = await import("@/features/fees/dues")
+      const part = await refreshDuesPart(
+        job.orgId,
+        cursor.after ?? null,
+        cursor.startedAt ?? null
+      )
+      const progress = job.progress + part.seen
+      return {
+        cursor: { after: part.next, startedAt: part.startedAt },
+        progress,
+        total: progress,
+        done: part.done,
+        result: part.done
+          ? { summary: `Dues worked out for ${progress} students.` }
+          : undefined,
+      }
+    },
+  },
   "research.citations": {
     label: "Refreshing citation counts",
     leaseMs: 3 * 60_000,

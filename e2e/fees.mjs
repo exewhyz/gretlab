@@ -244,10 +244,25 @@ check("collection this month adds up the paid receipts, not the cancelled one", 
 check("…split by mode and by fee head", coll?.byMode?.some((m) => m.label === "Cash") && coll.byMode.some((m) => m.label === "Online (Razorpay)") && coll.byHead.some((h) => h.label === "Tuition"), JSON.stringify(coll?.byMode))
 check("a range with nothing in it is empty", (await report(owner, "kind=collection&from=2020-01-01&to=2020-01-31")).json?.count === 0)
 check("a range the wrong way round is refused", (await report(owner, "kind=collection&from=2026-12-01&to=2026-11-01")).json?.error?.code === "bad_range")
+// Dues come from the kept table: everyone's, worked out by a background job (nightly, or now).
+const started = (await owner(`${O}/fees/reports/dues`, { method: "POST" })).json?.job
+for (let i = 0; i < 60; i++) {
+  const j = (await owner(`/jobs/${started}`)).json
+  if (["done", "failed", "cancelled"].includes(j?.status)) break
+  await new Promise((r) => setTimeout(r, 500))
+}
+check("Refresh works everyone's dues out in the background", (await owner(`/jobs/${started}`)).json?.status === "done")
+check("a teacher with no fee role can't start it", (await s2Api(`${O}/fees/reports/dues`, { method: "POST" })).status === 403)
+check("…kept as one row per student and plan owed", Number(psql(`select count(*) from fee_dues where org_id='${orgId}'`)) >= 2 && psql(`select count(*) from fee_dues where org_id='${orgId}' and owed <= 0`) === "0")
 const dues = (await report(owner, "kind=dues")).json
 check("dues list who owes, the most overdue first", dues?.rows?.length === 2 && dues.rows[0].overdue >= dues.rows[1].overdue && dues.overdue > 0, JSON.stringify(dues).slice(0, 200))
 check("…a class narrows it", (await report(owner, `kind=dues&groupId=${batchB.id}`)).json?.rows?.map((r) => r.email).join() === "fee-s2@example.com")
 check("…and overdue only leaves out who isn't late yet", (await report(owner, "kind=dues&overdueOnly=true")).json?.rows?.every((r) => r.overdue > 0))
+check("…it says when it was worked out, and pages", Boolean(dues?.asOf) && dues.page === 1 && dues.pages === 1)
+check("…search finds a student", (await report(owner, "kind=dues&q=fee-s2")).json?.rows?.map((r) => r.email).join() === "fee-s2@example.com")
+const owedBefore = (await report(owner, "kind=dues&q=fee-s2")).json?.rows?.[0]?.owed
+await collect(owner, "fee-s2", { amount: 1000 })
+check("a payment shows in dues at once, without a refresh", (await report(owner, "kind=dues&q=fee-s2")).json?.rows?.[0]?.owed === owedBefore - 1000, String(owedBefore))
 const conc = (await report(owner, "kind=concessions")).json
 check("concessions are listed with their reason", conc?.count === 1 && conc.rows[0].reason === "Staff ward", JSON.stringify(conc))
 check("a collector for one batch sees only that batch", (await report(teacher, "kind=dues")).json?.rows?.every((r) => r.email === "fee-s2@example.com"))

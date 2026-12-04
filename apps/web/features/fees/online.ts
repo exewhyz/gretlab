@@ -29,6 +29,7 @@ import {
   type ReceiptSnapshot,
 } from "./ledger"
 import { needFees } from "./server"
+import { refreshStudentDues } from "./dues"
 
 /*
  * Paying fees online, into the institution's own Razorpay account (its keys, sealed in
@@ -291,6 +292,7 @@ export async function applyOnlinePayment(
       { receipt: result.receiptNo },
       { orgId }
     )
+    await refreshStudentDues(orgId, result.studentId)
   }
   return { paid: result.paid, receiptNo: result.receiptNo }
 }

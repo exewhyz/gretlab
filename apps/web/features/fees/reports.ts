@@ -5,7 +5,6 @@ import {
   feePlans,
   getDb,
   groupMembers,
-  orgGroups,
   sql,
   studentRecords,
   users,
@@ -17,19 +16,21 @@ import { z } from "zod"
 import { today } from "@/features/catalog/server"
 import { canFor, orgContext, type OrgContext } from "@/features/orgs/server"
 import { ApiError } from "@/lib/api/route"
+import { likeTerm, pageOf } from "@/lib/api/paging"
 
-import { orgLedgers } from "./batch"
+import { queueDuesRefresh } from "./dues"
 import { CONCESSION_REASON, MODE_LABEL } from "./ledger"
 import { needFees } from "./server"
 
 /*
  * Fee reports (See fees, scoped): collection over a range of days (by mode, head and
- * collector, and every receipt), dues and defaulters (worked out for the whole organization in
- * one pass, then filtered), and concessions given. Each covers only the students of the groups
+ * collector, and every receipt), dues and defaulters (from the kept dues table, features/fees/
+ * dues.ts, paged and totalled in SQL at any size), and concessions given. Each covers only the students of the groups
  * the person's role covers, or everyone with an organization-wide grant. CSV of each.
  */
 
 const { and, desc, eq, gte, inArray, lt } = sql
+const raw = sql.sql
 
 const SEES: Permission[] = ["fees.view", "fees.collect", "fees.concede"]
 
@@ -47,6 +48,9 @@ export const reportQuerySchema = z.object({
   /** Dues only: students in this group or one inside it. */
   groupId: z.uuid().optional(),
   overdueOnly: z.enum(["true", "false"]).optional(),
+  /** Dues only: a page of 100, and a search by name, email or admission number. */
+  page: z.coerce.number().int().min(1).max(100_000).optional(),
+  q: z.string().trim().max(100).optional(),
 })
 
 /** The students this person may see fees of: null for everyone (an organization-wide grant). */
@@ -66,6 +70,21 @@ async function visibleStudents(ctx: OrgContext) {
     .from(groupMembers)
     .where(inArray(groupMembers.groupId, groups))
   return new Set(rows.map((r) => r.userId))
+}
+
+/** The groups whose students this person may see fees of: null for everyone. */
+function visibleGroups(ctx: OrgContext) {
+  if (SEES.some((p) => canFor(ctx, p, []))) return null
+  const groups = ctx.groups
+    .filter((g) => SEES.some((p) => canFor(ctx, p, [[g.id]])))
+    .map((g) => g.id)
+  if (groups.length === 0)
+    throw new ApiError(
+      403,
+      "forbidden",
+      "Fee reports aren't part of your role."
+    )
+  return groups
 }
 
 /** A group and every group inside it. */
@@ -114,6 +133,7 @@ export async function feeReport(
 ) {
   const ctx = await orgContext(slug, user)
   needFees(ctx)
+  if (input.kind === "dues") return duesReport(ctx, input)
   const visible = await visibleStudents(ctx)
   const seen = (id: string) => visible === null || visible.has(id)
   const day = await today()
@@ -212,81 +232,6 @@ export async function feeReport(
         mode: MODE_LABEL[r.mode] ?? r.mode,
         amount: r.amount,
       })),
-    }
-  }
-
-  if (input.kind === "dues") {
-    const inGroup = input.groupId ? subtree(ctx, input.groupId) : null
-    const seats = inGroup
-      ? new Set(
-          (
-            await db
-              .select({ userId: groupMembers.userId })
-              .from(groupMembers)
-              .innerJoin(orgGroups, eq(orgGroups.id, groupMembers.groupId))
-              .where(
-                and(
-                  eq(orgGroups.orgId, ctx.org.id),
-                  inArray(groupMembers.groupId, [...inGroup])
-                )
-              )
-          ).map((r) => r.userId)
-        )
-      : null
-    const ledgers = (await orgLedgers(ctx.org.id, day)).filter(
-      (l) =>
-        seen(l.studentId) &&
-        (!seats || seats.has(l.studentId)) &&
-        l.ledger.balance > 0
-    )
-    const byStudent = new Map<
-      string,
-      { owed: number; overdue: number; daysLate: number; plans: string[] }
-    >()
-    for (const l of ledgers) {
-      const s = byStudent.get(l.studentId) ?? {
-        owed: 0,
-        overdue: 0,
-        daysLate: 0,
-        plans: [],
-      }
-      s.owed += l.ledger.balance
-      s.overdue += l.ledger.overdue
-      s.daysLate = Math.max(
-        s.daysLate,
-        ...l.ledger.instalments.map((i) => i.daysOverdue)
-      )
-      s.plans.push(l.planName)
-      byStudent.set(l.studentId, s)
-    }
-    const overdueOnly = input.overdueOnly === "true"
-    const list = [...byStudent].filter(([, s]) => !overdueOnly || s.overdue > 0)
-    const who = await names(list.map(([id]) => id))
-    const rows = list
-      .map(([id, s]) => ({
-        studentId: id,
-        student: who.get(id)?.name ?? "",
-        email: who.get(id)?.email ?? "",
-        admissionNo: who.get(id)?.admissionNo ?? null,
-        plans: s.plans.join(", "),
-        owed: s.owed,
-        overdue: s.overdue,
-        daysLate: s.daysLate,
-      }))
-      .sort(
-        (a, b) =>
-          b.overdue - a.overdue ||
-          b.owed - a.owed ||
-          a.student.localeCompare(b.student)
-      )
-    return {
-      kind: "dues" as const,
-      today: day,
-      students: rows.length,
-      owed: rows.reduce((n, r) => n + r.owed, 0),
-      overdue: rows.reduce((n, r) => n + r.overdue, 0),
-      overdueStudents: rows.filter((r) => r.overdue > 0).length,
-      rows,
     }
   }
 
@@ -400,4 +345,106 @@ export function feeReportCsv(report: Awaited<ReturnType<typeof feeReport>>) {
       ])
   }
   return lines.map((l) => l.map(cell).join(",")).join("\r\n") + "\r\n"
+}
+
+/**
+ * Dues and defaulters from the kept dues table: each student's plans summed, most overdue first,
+ * 100 a page (or every row for the CSV), filtered and totalled in the database.
+ */
+async function duesReport(
+  ctx: OrgContext,
+  input: z.infer<typeof reportQuerySchema>,
+  all = false
+) {
+  const groups = visibleGroups(ctx)
+  const inGroup = input.groupId ? [...subtree(ctx, input.groupId)] : null
+  const db = getDb()
+  const day = await today()
+  const where = raw`d.org_id = ${ctx.org.id}
+    ${groups ? raw`and d.student_id in (select user_id from group_members where group_id = any(${raw.param(groups)}::uuid[]))` : raw``}
+    ${inGroup ? raw`and d.student_id in (select user_id from group_members where group_id = any(${raw.param(inGroup)}::uuid[]))` : raw``}
+    ${input.q ? raw`and (u.name ilike ${likeTerm(input.q)} or u.email ilike ${likeTerm(input.q)} or r.admission_no ilike ${likeTerm(input.q)})` : raw``}`
+  const per = raw`
+    select d.student_id, sum(d.owed)::float8 as owed, sum(d.overdue)::float8 as overdue,
+      max(d.days_late)::int as days_late,
+      string_agg(p.name, ', ' order by p.name) as plans,
+      min(coalesce(u.name, u.email)) as student, min(u.email) as email,
+      min(r.admission_no) as admission_no
+    from fee_dues d
+    join users u on u.id = d.student_id
+    join fee_plans p on p.id = d.plan_id
+    left join student_records r on r.org_id = d.org_id and r.user_id = d.student_id
+    where ${where}
+    group by d.student_id
+    ${input.overdueOnly === "true" ? raw`having sum(d.overdue) > 0` : raw``}`
+  const [[totals], [asOf]] = await Promise.all([
+    db.execute<{
+      students: number
+      owed: number
+      overdue: number
+      overdue_students: number
+    }>(raw`
+      select count(*)::int as students, coalesce(sum(owed), 0)::float8 as owed,
+        coalesce(sum(overdue), 0)::float8 as overdue,
+        count(*) filter (where overdue > 0)::int as overdue_students
+      from (${per}) s`),
+    db.execute<{ at: string | null }>(raw`
+      select max(computed_at)::text as at from fee_dues where org_id = ${ctx.org.id}`),
+  ])
+  const total = totals?.students ?? 0
+  const at = pageOf(total, input.page ?? 1, 100)
+  const rows = await db.execute<{
+    student_id: string
+    owed: number
+    overdue: number
+    days_late: number
+    plans: string
+    student: string
+    email: string
+    admission_no: string | null
+  }>(raw`
+    select * from (${per}) s
+    order by s.overdue desc, s.owed desc, s.student
+    ${all ? raw`` : raw`limit 100 offset ${at.offset}`}`)
+  return {
+    kind: "dues" as const,
+    today: day,
+    asOf: asOf?.at ?? null,
+    students: total,
+    owed: totals?.owed ?? 0,
+    overdue: totals?.overdue ?? 0,
+    overdueStudents: totals?.overdue_students ?? 0,
+    page: at.page,
+    pages: at.pages,
+    perPage: 100,
+    rows: [...rows].map((r) => ({
+      studentId: r.student_id,
+      student: r.student,
+      email: r.email,
+      admissionNo: r.admission_no,
+      plans: r.plans,
+      owed: r.owed,
+      overdue: r.overdue,
+      daysLate: r.days_late,
+    })),
+  }
+}
+
+/** Every dues row, for the CSV. */
+export async function duesForCsv(
+  slug: string,
+  user: User,
+  input: z.infer<typeof reportQuerySchema>
+) {
+  const ctx = await orgContext(slug, user)
+  needFees(ctx)
+  return duesReport(ctx, input, true)
+}
+
+/** Works everyone's dues out again now (a background job), for whoever may see fee reports. */
+export async function refreshDuesNow(slug: string, user: User) {
+  const ctx = await orgContext(slug, user)
+  needFees(ctx)
+  visibleGroups(ctx)
+  return { job: await queueDuesRefresh(ctx.org.id, user.id) }
 }

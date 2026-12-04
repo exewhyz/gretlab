@@ -362,6 +362,28 @@ const libDrafts = await libTimed("status=draft&detail=easy")
 check(`a library of 5,000 problems answers a page (${libAll.ms} ms), a search (${libSearch.ms} ms) and filters (${libDrafts.ms} ms)`,
   libAll.r?.items?.length === 100 && libAll.r.counts.problems >= 5000 && libSearch.r?.items?.some((x) => x.title === "Lo library problem 4999") && libDrafts.r?.items?.every((x) => !x.published && x.level === "easy") && Math.max(libAll.ms, libSearch.ms, libDrafts.ms) < 3000,
   JSON.stringify({ all: libAll.r?.items?.length, counts: libAll.r?.counts, search: libSearch.r?.items?.length, drafts: libDrafts.r?.total }))
+// Fee dues for every seated student: worked out by the background job in batches, then the Dues
+// report is a page from the kept table, whatever the size.
+await owner(O, { method: "PATCH", body: { modules: { finance: true } } })
+const feeHead = (await owner(`${O}/fees/heads`, { body: { name: "Tuition", gstRate: 0, appliesTo: "everyone" } })).json
+await owner(`${O}/fees/plans`, { body: { yearId: lastYear.id, name: "First year fees", audience: [year.id], instalments: [{ id: "t1", label: "Term 1", dueOn: "2029-01-10", lines: [{ headId: feeHead.id, amount: 40000 }], fine: null }] } })
+started = Date.now()
+const duesJob = (await owner(`${O}/fees/reports/dues`, { method: "POST" })).json?.job
+let duesStatus = ""
+for (let i = 0; i < 600 && !["done", "failed", "cancelled"].includes(duesStatus); i++) {
+  await new Promise((r) => setTimeout(r, 1000))
+  duesStatus = (await owner(`/jobs/${duesJob}`)).json?.status ?? ""
+}
+const duesMs = Date.now() - started
+const duesRows = Number(psql(`select count(*) from fee_dues where org_id = '${orgId}'`))
+const failedDues = Number(psql(`select count(*) from jobs where org_id = '${orgId}' and kind = 'fees.dues' and status <> 'done'`))
+check("…the plan change's refresh and this one, overlapping, both finish", failedDues === 0, String(failedDues))
+const reached = Number(psql(`select count(distinct gm.user_id) from group_members gm join org_groups g on g.id = gm.group_id join org_members m on m.org_id = g.org_id and m.user_id = gm.user_id and m.status = 'active' where g.org_id = '${orgId}' and (g.id = '${year.id}' or g.parent_id = '${year.id}')`))
+check(`working out ${reached} students' fee dues in the background (${duesMs} ms)`, duesStatus === "done" && duesRows === reached && duesMs < 180_000, JSON.stringify({ duesStatus, duesRows, reached }))
+started = Date.now()
+const duesPage = (await owner(`${O}/fees/reports?kind=dues&page=3`)).json
+const duesPageMs = Date.now() - started
+check(`the Dues report is a page from the kept table (${duesPageMs} ms)`, duesPage?.students === duesRows && duesPage.owed === duesRows * 40000 && duesPage.rows.length === 100 && duesPage.page === 3 && duesPageMs < 5_000, JSON.stringify({ students: duesPage?.students, rows: duesPage?.rows?.length }))
 cleanup()
 console.log(failures ? `\n${failures} FAILED` : "\nALL PASSED")
 process.exit(failures ? 1 : 0)

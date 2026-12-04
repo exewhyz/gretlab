@@ -67,6 +67,11 @@ notice whenever a payment is received.
 every receipt), dues and defaulters (worst first, by class, overdue only), and concessions given.
 Each downloads as CSV. Staff whose roles cover some classes see only those students.
 
+Dues are worked out ahead, so the report opens at once at any size: every night, whenever a plan
+or fee head changes, and straight away for a student who pays, gets a concession or has a receipt
+cancelled. The report says when they were last worked out; **Refresh now** works everyone out
+again (a student moved into a class after a plan was set shows after that, or the next morning).
+
 ## Edge cases
 
 - A head a plan uses can't be removed; a plan anyone has paid on can't be deleted.

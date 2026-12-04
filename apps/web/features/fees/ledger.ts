@@ -39,7 +39,11 @@ import { orgPages } from "@/lib/paths"
 import { likeTerm, paged, readPage } from "@/lib/api/paging"
 import { seal, unseal } from "@/lib/sealed"
 
+import { withAncestors } from "./batch"
+import { refreshStudentDues } from "./dues"
 import { feeRights, needFees } from "./server"
+
+export { withAncestors }
 
 /*
  * A student's fees: which plans reach them (a plan names their class or a group above it),
@@ -123,20 +127,6 @@ export async function groupsOf(ctx: FeeScope, studentId: string) {
     .from(groupMembers)
     .where(eq(groupMembers.userId, studentId))
   return rows.map((r) => r.groupId).filter((g) => ids.has(g))
-}
-
-/** Those groups and every group above them. */
-export function withAncestors(ctx: FeeScope, groupIds: string[]) {
-  const parent = new Map(ctx.groups.map((g) => [g.id, g.parentId]))
-  const all = new Set<string>()
-  for (const g of groupIds) {
-    let at: string | null | undefined = g
-    while (at && !all.has(at)) {
-      all.add(at)
-      at = parent.get(at)
-    }
-  }
-  return all
 }
 
 /**
@@ -579,6 +569,7 @@ export async function collectFee(
     `Collected ₹${input.amount.toLocaleString("en-IN")} from ${who.name ?? who.email} (${payment.receiptNo})`,
     { mode: input.mode, receipt: payment.receiptNo }
   )
+  await refreshStudentDues(ctx.org.id, studentId)
   return payment
 }
 
@@ -615,6 +606,7 @@ export async function cancelReceipt(
       amount: row.amount,
     }
   )
+  await refreshStudentDues(ctx.org.id, row.studentId)
 }
 
 /** A receipt as issued, for staff who may see the student's fees. */
@@ -689,6 +681,7 @@ export async function giveConcession(
     "fees.concession",
     `Gave ${who.name ?? who.email} a concession of ${what} off ${head ? head.name : plan.name} (${CONCESSION_REASON[input.reason]})`
   )
+  await refreshStudentDues(ctx.org.id, studentId)
   return row!
 }
 
@@ -711,4 +704,5 @@ export async function removeConcession(slug: string, user: User, id: string) {
     "fees.concession",
     `Removed a concession from ${who.name ?? who.email}`
   )
+  await refreshStudentDues(ctx.org.id, row.studentId)
 }

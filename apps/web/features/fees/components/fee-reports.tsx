@@ -1,18 +1,25 @@
 "use client"
 
-import { keepPreviousData, useQuery } from "@tanstack/react-query"
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 import { useState } from "react"
 
 import { Button } from "@workspace/ui/components/button"
 
 import { Figure, Figures } from "@/components/figures"
 import { Check, SelectInput, TextInput } from "@/components/form"
-import { Loading, Table } from "@/features/admin/components/shell"
+import { JobProgress } from "@/components/job-progress"
+import { Loading, Pager, Table } from "@/features/admin/components/shell"
 import type { feeReport } from "@/features/fees/reports"
 import { useGroups } from "@/features/orgs/components/manage-shared"
 import { api } from "@/lib/api/client"
 import type { ApiResult } from "@/lib/api/types"
-import { formatDate } from "@/lib/format"
+import { formatDate, formatDateTime } from "@/lib/format"
+import { useDebounced } from "@/lib/use-debounced"
 
 import { rupees } from "./fees-setup"
 
@@ -35,6 +42,18 @@ export function FeeReports({ slug }: { slug: string }) {
   const [to, setTo] = useState(todayIso())
   const [groupId, setGroupId] = useState("")
   const [overdueOnly, setOverdueOnly] = useState(false)
+  const [q, setQ] = useState("")
+  const [page, setPage] = useState(1)
+  const [refreshing, setRefreshing] = useState<string | null>(null)
+  const search = useDebounced(q)
+  const client = useQueryClient()
+  const refresh = useMutation({
+    mutationFn: () =>
+      api<{ job: string }>(`/orgs/${slug}/fees/reports/dues`, {
+        method: "POST",
+      }),
+    onSuccess: (r) => setRefreshing(r.job),
+  })
   const groups = useGroups(slug)
   const params = new URLSearchParams({ kind })
   if (kind === "collection") {
@@ -44,8 +63,12 @@ export function FeeReports({ slug }: { slug: string }) {
   if (kind === "dues") {
     if (groupId) params.set("groupId", groupId)
     if (overdueOnly) params.set("overdueOnly", "true")
+    if (search) params.set("q", search)
   }
+  const csvParams = new URLSearchParams(params)
+  if (kind === "dues") params.set("page", String(page))
   const address = `/orgs/${slug}/fees/reports?${params}`
+  const csvAddress = `/orgs/${slug}/fees/reports?${csvParams}`
   const { data, error, isPlaceholderData } = useQuery({
     queryKey: ["org", slug, "fees", "report", params.toString()],
     queryFn: () => api<Report>(address),
@@ -95,7 +118,10 @@ export function FeeReports({ slug }: { slug: string }) {
               aria-label="Class"
               className="w-48"
               value={groupId}
-              onChange={(e) => setGroupId(e.target.value)}
+              onChange={(e) => {
+                setGroupId(e.target.value)
+                setPage(1)
+              }}
             >
               <option value="">Every class</option>
               {groups.data.groups.map((g) => (
@@ -107,13 +133,26 @@ export function FeeReports({ slug }: { slug: string }) {
             <Check
               label="Overdue only"
               checked={overdueOnly}
-              onCheckedChange={setOverdueOnly}
+              onCheckedChange={(v) => {
+                setOverdueOnly(v)
+                setPage(1)
+              }}
+            />
+            <TextInput
+              aria-label="Search students"
+              placeholder="Name, email or admission no."
+              className="w-full sm:w-60"
+              value={q}
+              onChange={(e) => {
+                setQ(e.target.value)
+                setPage(1)
+              }}
             />
           </>
         )}
         <a
           className="ml-auto text-body-sm text-ink underline-offset-2 hover:underline"
-          href={`/api/v1${address}&format=csv`}
+          href={`/api/v1${csvAddress}&format=csv`}
           data-testid="report-csv"
         >
           Download CSV
@@ -193,6 +232,36 @@ export function FeeReports({ slug }: { slug: string }) {
           )}
           {data.kind === "dues" && (
             <div className="grid gap-4">
+              <div className="flex flex-wrap items-center gap-2 text-caption">
+                <span data-testid="dues-as-of">
+                  {data.asOf
+                    ? `As of ${formatDateTime(data.asOf)}. Worked out every night, and at once for a student who pays or gets a concession.`
+                    : "Not worked out yet."}
+                </span>
+                {!refreshing && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={refresh.isPending}
+                    onClick={() => refresh.mutate()}
+                  >
+                    Refresh now
+                  </Button>
+                )}
+              </div>
+              {refreshing && (
+                <JobProgress
+                  id={refreshing}
+                  label="Working out dues"
+                  autoDownload={false}
+                  onClose={() => setRefreshing(null)}
+                  onFinished={() =>
+                    client.invalidateQueries({
+                      queryKey: ["org", slug, "fees", "report"],
+                    })
+                  }
+                />
+              )}
               <Figures>
                 <Figure
                   label="Owed"
@@ -234,6 +303,13 @@ export function FeeReports({ slug }: { slug: string }) {
                   ))}
                 </Table>
               )}
+              <Pager
+                page={data.page}
+                pages={data.pages}
+                total={data.students}
+                perPage={data.perPage}
+                onPage={setPage}
+              />
             </div>
           )}
           {data.kind === "concessions" && (

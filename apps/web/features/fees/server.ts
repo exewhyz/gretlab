@@ -18,10 +18,18 @@ import {
   type OrgContext,
 } from "@/features/orgs/server"
 import { seal } from "@/lib/sealed"
+import { reportError } from "@/lib/report-error"
 import { ApiError, notFound } from "@/lib/api/route"
 import { editedElsewhere, unchangedSince } from "@/lib/api/conflict"
 
+import { queueDuesRefresh } from "./dues"
 import type { feeHeadSchema, feePlanSchema, feeSettingsSchema } from "./schemas"
+
+/** A plan or head changed: everyone's dues are worked out again, in the background. */
+const duesChanged = (orgId: string) =>
+  queueDuesRefresh(orgId, null).catch((error) =>
+    reportError(error, { where: "fee dues" })
+  )
 
 /*
  * Fees students pay their institution (the finance module; rules in packages/judge/src/fees.ts).
@@ -152,6 +160,7 @@ export async function saveHead(
         .returning()
       if (!row) throw notFound("No such fee head.")
       await writeAudit(ctx, "fees.head", `Changed the fee head ${row.name}`)
+      await duesChanged(ctx.org.id)
       return row
     }
     const [{ n }] = (await db
@@ -271,6 +280,7 @@ export async function savePlan(
       throw exists ? editedElsewhere() : notFound("No such fee plan.")
     }
     await writeAudit(ctx, "fees.plan", `Changed the fee plan ${row!.name}`)
+    await duesChanged(ctx.org.id)
     return row!
   }
   const [row] = await db
@@ -278,6 +288,7 @@ export async function savePlan(
     .values({ orgId: ctx.org.id, ...values })
     .returning()
   await writeAudit(ctx, "fees.plan", `Made the fee plan ${row!.name}`)
+  await duesChanged(ctx.org.id)
   return row!
 }
 

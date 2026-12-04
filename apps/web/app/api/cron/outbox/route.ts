@@ -13,6 +13,7 @@ import { reconcileJudges } from "@/features/judges/server"
 import { autoscaleJudges } from "@/features/judges/autoscale"
 import { checkAlerts } from "@/features/monitoring/alerts"
 import { runJobs, tidyJobs } from "@/features/jobs/server"
+import { queueNightlyDues } from "@/features/fees/dues"
 import { queueWeeklyCitations } from "@/features/research/citations"
 import { tidyRateLimits } from "@/lib/api/rate-limit"
 import { checkPlans } from "@/features/billing/server"
@@ -93,6 +94,11 @@ async function handle(request: NextRequest) {
     console.error("[citations]", error)
     return 0
   })
+  // Everyone's fee dues, once a night per organization with fee plans.
+  const dues = await queueNightlyDues().catch((error) => {
+    console.error("[fee dues]", error)
+    return 0
+  })
   const jobs = await runJobs(Math.min(20_000, left)).catch((error) => {
     console.error("[jobs]", error)
     return { steps: 0 }
@@ -125,6 +131,7 @@ async function handle(request: NextRequest) {
     alerts,
     jobs,
     citations,
+    dues,
     plans,
     fees,
     texts,

@@ -30,6 +30,12 @@ aren't listed.
 
 ## 4 December 2026
 
+### Fees: dues at any size
+
+- The Dues and defaulters report now opens at once for any number of students, pages and
+  searches, and says when dues were last worked out (every night, and at once for a student who
+  pays). **Refresh now** works everyone out again.
+
 ### Payroll: pay earlier in the year
 
 - Staff pay can carry taxable pay and TDS from earlier in a financial year (months paid before
