@@ -318,6 +318,9 @@ export async function listStaffPay(slug: string, user: User, query: PageQuery) {
           account: lastFour(pay.account),
           uan: lastFour(pay.uan),
           esiNumber: lastFour(pay.esiNumber),
+          prior: pay.priorFy
+            ? { fy: pay.priorFy, taxable: pay.priorTaxable, tds: pay.priorTds }
+            : null,
           gross,
         },
       }
@@ -367,6 +370,9 @@ export async function saveStaffPay(
     esiNumber: sealedOr(input.esiNumber, before?.esiNumber),
     fromDate: input.fromDate,
     active: input.active,
+    priorFy: input.priorFy,
+    priorTaxable: input.priorFy ? input.priorTaxable : 0,
+    priorTds: input.priorFy ? input.priorTds : 0,
     updatedAt: new Date(),
   }
   await db
@@ -385,6 +391,17 @@ export async function saveStaffPay(
         { field: "Pay", from: before ? "—" : "none", to: "changed" },
         ...(input.pan || input.account || input.uan || input.esiNumber
           ? [{ field: "Sealed details", from: "—", to: "changed" }]
+          : []),
+        ...(input.priorFy !== (before?.priorFy ?? "") ||
+        input.priorTaxable !== (before?.priorTaxable ?? 0) ||
+        input.priorTds !== (before?.priorTds ?? 0)
+          ? [
+              {
+                field: "Pay earlier in the year",
+                from: before?.priorFy || "—",
+                to: input.priorFy ? `${input.priorFy}, changed` : "none",
+              },
+            ]
           : []),
       ],
     }

@@ -6,7 +6,11 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query"
-import { INDIAN_STATES, type SalaryComponent } from "@workspace/judge"
+import {
+  INDIAN_STATES,
+  payrollYear,
+  type SalaryComponent,
+} from "@workspace/judge"
 import { useState } from "react"
 
 import { Badge } from "@workspace/ui/components/badge"
@@ -221,7 +225,12 @@ function PaySheet({
     esiNumber: "",
     fromDate: p?.fromDate ?? new Date().toISOString().slice(0, 10),
     active: p?.active ?? true,
+    priorFy: p?.prior?.fy ?? "",
+    priorTaxable: String(p?.prior?.taxable ?? 0),
+    priorTds: String(p?.prior?.tds ?? 0),
   })
+  const thisYear = payrollYear(new Date().toISOString().slice(0, 7))
+  const lastYear = `${Number(thisYear.slice(0, 4)) - 1}-${thisYear.slice(2, 4)}`
   const structure = structures.find((s) => s.id === f.structureId)
   const fixed = (structure?.components ?? []).filter((c) => c.calc === "fixed")
   const save = useMutation({
@@ -234,6 +243,8 @@ function PaySheet({
             fixed.map((c) => [c.key, Number(f.amounts[c.key] || 0)])
           ),
           declared: Number(f.declared || 0),
+          priorTaxable: f.priorFy ? Number(f.priorTaxable || 0) : 0,
+          priorTds: f.priorFy ? Number(f.priorTds || 0) : 0,
         },
       }),
     onSuccess: () => {
@@ -345,6 +356,50 @@ function PaySheet({
               <option value="other">Other</option>
             </SelectInput>
           </Field>
+        </div>
+        <div className="grid gap-3">
+          <p className="text-body-sm text-body">
+            Pay earlier in the financial year, before payroll here: months paid
+            outside GretLab, or a previous employer&apos;s (as declared). It
+            counts toward that year&apos;s tax, so the deduction each month is
+            right.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="Financial year">
+              <SelectInput value={f.priorFy} onChange={set("priorFy")}>
+                <option value="">None</option>
+                {[thisYear, lastYear]
+                  .concat(
+                    f.priorFy && ![thisYear, lastYear].includes(f.priorFy)
+                      ? [f.priorFy]
+                      : []
+                  )
+                  .map((y) => (
+                    <option key={y} value={y}>
+                      {y}
+                    </option>
+                  ))}
+              </SelectInput>
+            </Field>
+            <Field label="Taxable pay (₹)">
+              <TextInput
+                type="number"
+                min={0}
+                disabled={!f.priorFy}
+                value={f.priorTaxable}
+                onChange={set("priorTaxable")}
+              />
+            </Field>
+            <Field label="TDS deducted (₹)">
+              <TextInput
+                type="number"
+                min={0}
+                disabled={!f.priorFy}
+                value={f.priorTds}
+                onChange={set("priorTds")}
+              />
+            </Field>
+          </div>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           {sealed("pan", "PAN", "Like ABCDE1234F.")}

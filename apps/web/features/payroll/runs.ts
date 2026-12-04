@@ -157,11 +157,19 @@ async function sofarOf(orgId: string, month: string, ids: string[]) {
     taxable: number
     tds: number
   }>(raw`
-    select l.user_id::text, coalesce(sum((l.detail->>'taxable')::numeric), 0)::float8 as taxable,
+    select l.user_id::text, coalesce(sum(l.taxable), 0)::float8 as taxable,
       coalesce(sum(l.tds), 0)::float8 as tds
-    from payroll_lines l join payroll_runs r on r.id = l.run_id
-    where r.org_id = ${orgId} and r.status = 'approved' and r.month >= ${start} and r.month < ${month}
-      and l.user_id = any(${raw.param(ids)}::uuid[])
+    from (
+      select l.user_id, (l.detail->>'taxable')::numeric as taxable, l.tds
+      from payroll_lines l join payroll_runs r on r.id = l.run_id
+      where r.org_id = ${orgId} and r.status = 'approved' and r.month >= ${start} and r.month < ${month}
+        and l.user_id = any(${raw.param(ids)}::uuid[])
+      union all
+      -- Pay earlier in this financial year, before payroll here.
+      select p.user_id, p.prior_taxable, p.prior_tds
+      from staff_pay p
+      where p.org_id = ${orgId} and p.prior_fy = ${fy} and p.user_id = any(${raw.param(ids)}::uuid[])
+    ) l
     group by l.user_id`)
   return new Map(
     rows.map((r) => [

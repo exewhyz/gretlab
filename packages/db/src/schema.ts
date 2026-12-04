@@ -2223,6 +2223,13 @@ export const staffPay = pgTable(
     ifsc: text("ifsc").notNull().default(""),
     uan: text("uan"),
     esiNumber: text("esi_number"),
+    /**
+     * Taxable pay and TDS from earlier in a financial year, before payroll here (months paid
+     * outside GretLab, or a previous employer's, as declared): counted toward that year's tax only.
+     */
+    priorFy: text("prior_fy").notNull().default(""),
+    priorTaxable: integer("prior_taxable").notNull().default(0),
+    priorTds: integer("prior_tds").notNull().default(0),
     fromDate: text("from_date").notNull(),
     active: boolean("active").notNull().default(true),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

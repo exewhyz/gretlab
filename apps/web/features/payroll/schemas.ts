@@ -86,6 +86,19 @@ export const staffPaySchema = z.object({
   ),
   fromDate: z.iso.date(),
   active: z.boolean().default(true),
+  /**
+   * Taxable pay and TDS earlier in a financial year, before payroll here (months paid outside
+   * GretLab, or a previous employer's): "" for none.
+   */
+  priorFy: z
+    .string()
+    .refine(
+      (v) => v === "" || /^\d{4}-\d{2}$/.test(v),
+      "A financial year, like 2026-27"
+    )
+    .default(""),
+  priorTaxable: amount.default(0),
+  priorTds: amount.default(0),
 })
 
 export const payrollSettingsSchema = z.object({

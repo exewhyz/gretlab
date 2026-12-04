@@ -47,6 +47,11 @@ Under **School › Payroll**:
   depends on it), PAN, bank account and IFSC, UAN and ESI number. Only people who hold a staff
   role are listed; students never are.
 
+If someone was paid earlier in the financial year before payroll here (the months before you
+started using GretLab, or a previous employer's pay, as they declare it), enter that **taxable
+pay and TDS** on their pay with its financial year. It counts toward that year's tax, so the TDS
+each month is right; without it, tax for a mid-year start is deducted too little.
+
 PAN, account, UAN and ESI numbers are stored sealed and shown as their last four digits.
 Changing settings or someone's pay asks for your second sign-in step.
 

@@ -145,6 +145,16 @@ try {
   await waitJob(acc, may?.job)
   const mayLine = (await acc(`${P}/runs/${may.run.id}?q=pay-t`)).json?.items?.[0]
   check("May's tax projection carries April's approved pay, the bonus once", mayLine?.detail?.projected?.annualTaxable === 793020, JSON.stringify(mayLine?.detail?.projected))
+  // Pay before payroll here (an earlier employer, or months paid outside GretLab) counts toward the year's tax.
+  check("pay earlier in the year needs a financial year", (await acc(`${P}/staff/${uid("pay-t")}`, { method: "PUT", body: { structureId: structure.id, amounts: { basic: 32000, special: 5000, canteen: 500 }, gender: "female", ifsc: "SBIN0001234", fromDate: "2026-04-01", priorFy: "26-27", priorTaxable: 300000, priorTds: 10000 } })).status === 400)
+  check("the office records pay from earlier in the year", (await acc(`${P}/staff/${uid("pay-t")}`, { method: "PUT", body: { structureId: structure.id, amounts: { basic: 32000, special: 5000, canteen: 500 }, gender: "female", ifsc: "SBIN0001234", fromDate: "2026-04-01", priorFy: "2026-27", priorTaxable: 300000, priorTds: 10000 } })).status === 200 && (await acc(`${P}/staff?q=pay-t`)).json?.items?.[0]?.pay?.prior?.taxable === 300000)
+  check("…logged without the amounts", psql(`select count(*) from audit_log where org_id='${orgId}' and action='payroll.pay' and (summary like '%300000%' or detail::text like '%300000%')`) === "0")
+  await waitJob(acc, (await acc(`${P}/runs`, { body: { month: "2026-05" } })).json?.job)
+  const withPrior = (await acc(`${P}/runs/${may.run.id}?q=pay-t`)).json?.items?.[0]
+  check("May's projection adds the year's earlier pay", withPrior?.detail?.projected?.annualTaxable === 793020 + 300000, JSON.stringify(withPrior?.detail?.projected))
+  await acc(`${P}/staff/${uid("pay-t")}`, { method: "PUT", body: { structureId: structure.id, amounts: { basic: 32000, special: 5000, canteen: 500 }, gender: "female", ifsc: "SBIN0001234", fromDate: "2026-04-01", priorFy: "2025-26", priorTaxable: 300000, priorTds: 10000 } })
+  await waitJob(acc, (await acc(`${P}/runs`, { body: { month: "2026-05" } })).json?.job)
+  check("…only in its own financial year", (await acc(`${P}/runs/${may.run.id}?q=pay-t`)).json?.items?.[0]?.detail?.projected?.annualTaxable === 793020)
 
   // ---------- outputs: payslips, the bank file, the register and the statutory summaries
   const fetchAs = async (email, path) => {
