@@ -133,6 +133,7 @@ export default defineConfig({
                 { label: "Student records", slug: "features/people/student-records" },
                 { label: "Admissions", slug: "features/people/admissions" },
                 { label: "Parent accounts", slug: "features/people/parent-accounts" },
+                { label: "Alumni", slug: "features/people/alumni" },
               ],
             },
             {

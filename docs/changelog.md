@@ -8,6 +8,16 @@ aren't listed.
 
 ## 4 December 2026
 
+### Alumni
+
+- Graduates join an alumni register on their own when they're marked graduated (switch on
+  **Alumni** in Settings › Modules); the office adds older batches from a list.
+- Alumni keep a profile (work, city, higher studies) and choose whether other alumni and
+  current students can find them in the directory, and whether to show their email and phone.
+- The alumni office posts notices and events; alumni post jobs and internships, and current
+  students say they're interested. Figures, a CSV of the register and NAAC's alumni metrics
+  come with it. See [Alumni](/features/people/alumni/).
+
 ### Staff payroll
 
 - Pay your staff from GretLab (switch on **Payroll** in Settings › Modules): salary

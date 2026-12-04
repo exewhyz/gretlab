@@ -130,6 +130,16 @@ export function PrivacyPolicy({ facts }: { facts: LegalFacts }) {
               whether the research cell verified them. Your colleagues on a record see it; the
               research cell sees them all.
             </Item>
+            <Item term="Alumni">
+              if you graduated from an organization that runs an alumni network in {site}: the
+              year you passed out and your branch, and the profile you choose to fill in (company,
+              role, city, higher studies, LinkedIn, a note, a phone number, stored sealed). The
+              alumni office sees all of it. Other alumni and current students see your name,
+              batch, branch, work, city, note and LinkedIn only if you list yourself in the
+              directory, and your email and phone only if you also say you can be contacted. If
+              you&apos;re a student and press &quot;I&apos;m interested&quot; on an alumni job
+              post, its poster gets your name, email and résumé link.
+            </Item>
             <Item term="Pay">
               if you&apos;re on the staff of an organization that runs payroll in {site}: your
               salary structure and amounts, your income tax regime and declared deductions, your

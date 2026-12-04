@@ -76,6 +76,10 @@ outgoing batch, course outcomes reaching level 2 or more, and student satisfacti
 rounds. Then each program outcome's attainment, averaged over the classes that map their course
 outcomes to it.
 
+With [Research records](/features/assessment/research/) on, criterion 3's research metrics are
+added; with [Alumni](/features/people/alumni/) on, criterion 5.4's: the share of alumni in touch,
+alumni events held in the year, and jobs and internships alumni posted.
+
 Course outcomes are read from each class's Outcomes report with your own access: a class whose
 grades you may not see is left out, and the page says how many were.
 
