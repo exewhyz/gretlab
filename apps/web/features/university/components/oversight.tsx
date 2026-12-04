@@ -4,8 +4,15 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import Link from "next/link"
 import { useState } from "react"
 
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@workspace/ui/components/tabs"
+
 import { Figure, Figures } from "@/components/figures"
-import { TextInput } from "@/components/form"
+import { SelectInput, TextInput } from "@/components/form"
 import {
   Loading,
   PageTitle,
@@ -17,6 +24,7 @@ import type {
   universityCollege,
   universityOverview,
 } from "@/features/university/oversight"
+import type { universityPlacements } from "@/features/university/placements"
 import { api } from "@/lib/api/client"
 import type { ApiResult } from "@/lib/api/types"
 import { orgPages } from "@/lib/paths"
@@ -24,6 +32,159 @@ import { useDebounced } from "@/lib/use-debounced"
 
 type Overview = ApiResult<typeof universityOverview>
 type College = ApiResult<typeof universityCollege>
+type Placements = ApiResult<typeof universityPlacements>
+
+const lakh = (v: number | null) => (v === null ? "—" : `₹${v} L`)
+
+function PlacementCell({
+  placement: p,
+}: {
+  placement: College["items"][number]["placement"]
+}) {
+  if (!p) return <span className="text-caption">—</span>
+  return (
+    <>
+      {p.status === "placed" ? (
+        <span className="text-ink">
+          {p.company}, {lakh(p.package)}
+        </span>
+      ) : p.status === "internship" ? (
+        <span className="text-ink">Internship, {p.company}</span>
+      ) : p.status === "opted_out" ? (
+        <span className="text-caption">Opted out</span>
+      ) : (
+        <span className="text-caption">Not placed yet</span>
+      )}
+      {p.passingYear && (
+        <span className="block text-caption">Passing out {p.passingYear}</span>
+      )}
+    </>
+  )
+}
+
+function PlacementsTab({ slug }: { slug: string }) {
+  const [q, setQ] = useState("")
+  const [year, setYear] = useState("")
+  const [page, setPage] = useState(1)
+  const query = useDebounced(q)
+  const params = new URLSearchParams({ page: String(page), q: query })
+  if (year) params.set("year", year)
+  const { data, error, isPlaceholderData } = useQuery({
+    queryKey: ["org", slug, "oversight", "placements", params.toString()],
+    queryFn: () =>
+      api<Placements>(`/orgs/${slug}/oversight/placements?${params}`),
+    placeholderData: keepPreviousData,
+  })
+  if (!data) return <Loading error={error} />
+  return (
+    <div className="grid min-w-0 gap-4 *:min-w-0">
+      <p className="max-w-[70ch] text-body-sm text-body">
+        Each college&apos;s placements for a passing-out year, counting only its
+        students registered with you. Placed means a full-time offer with a
+        package; packages are in lakh a year.
+      </p>
+      <div className="flex flex-wrap items-end gap-2">
+        <SelectInput
+          className="w-full sm:w-44"
+          aria-label="Passing-out year"
+          value={String(data.year ?? "")}
+          onChange={(e) => {
+            setYear(e.target.value)
+            setPage(1)
+          }}
+        >
+          {data.years.length === 0 && <option value="">No year yet</option>}
+          {data.years.map((y) => (
+            <option key={y} value={y}>
+              Passing out {y}
+            </option>
+          ))}
+        </SelectInput>
+        <Search
+          label="Search colleges"
+          placeholder="Name or college code"
+          value={q}
+          onChange={(v) => {
+            setQ(v)
+            setPage(1)
+          }}
+        />
+        {data.year !== null && (
+          <a
+            className="text-body-sm text-primary underline-offset-2 hover:underline sm:ml-auto"
+            href={`/api/v1/orgs/${slug}/oversight/placements?format=csv&year=${data.year}`}
+          >
+            Download (CSV)
+          </a>
+        )}
+      </div>
+      {data.year === null ? (
+        <p className="text-body-sm text-body">
+          No registered student has a passing-out year in a college&apos;s
+          placement cell yet.
+        </p>
+      ) : data.items.length === 0 ? (
+        <p className="text-body-sm text-body">No college matches.</p>
+      ) : (
+        <div className={isPlaceholderData ? "opacity-60" : undefined}>
+          <Table
+            headers={[
+              "College",
+              "Eligible",
+              "Placed",
+              "Offers",
+              "Highest",
+              "Median",
+            ]}
+          >
+            {data.items.map((c) => (
+              <tr key={c.id} data-testid="oversight-placements">
+                <td>
+                  <Link
+                    className="font-medium text-ink underline-offset-2 hover:underline"
+                    href={orgPages(slug).manage(`/oversight/${c.id}`)}
+                  >
+                    {c.name}
+                  </Link>
+                  {c.code && (
+                    <span className="ml-2 font-mono text-caption">
+                      {c.code}
+                    </span>
+                  )}
+                </td>
+                <td className="tabular-nums">
+                  {c.eligible}
+                  {c.students > c.eligible && (
+                    <span className="block text-caption">
+                      {c.students - c.eligible} opted out
+                    </span>
+                  )}
+                </td>
+                <td>
+                  <PercentBar value={c.placedPercent} low={50} />
+                  <span className="block text-caption">
+                    {c.placed} placed
+                    {c.internships ? ` · ${c.internships} internship only` : ""}
+                  </span>
+                </td>
+                <td className="tabular-nums">{c.offers}</td>
+                <td className="tabular-nums">{lakh(c.highest)}</td>
+                <td className="tabular-nums">{lakh(c.median)}</td>
+              </tr>
+            ))}
+          </Table>
+          <Pager
+            page={data.page}
+            pages={data.pages}
+            total={data.total}
+            perPage={data.perPage}
+            onPage={setPage}
+          />
+        </div>
+      )}
+    </div>
+  )
+}
 
 function Search({
   value,
@@ -50,6 +211,26 @@ function Search({
 
 /** A university's Manage › Oversight: each affiliated college at a glance. */
 export function UniversityOversight({ slug }: { slug: string }) {
+  return (
+    <div className="grid min-w-0 gap-4 *:min-w-0">
+      <PageTitle>Oversight</PageTitle>
+      <Tabs defaultValue="colleges" className="min-w-0">
+        <TabsList>
+          <TabsTrigger value="colleges">Colleges</TabsTrigger>
+          <TabsTrigger value="placements">Placements</TabsTrigger>
+        </TabsList>
+        <TabsContent value="colleges" className="min-w-0 pt-4">
+          <CollegesTab slug={slug} />
+        </TabsContent>
+        <TabsContent value="placements" className="min-w-0 pt-4">
+          <PlacementsTab slug={slug} />
+        </TabsContent>
+      </Tabs>
+    </div>
+  )
+}
+
+function CollegesTab({ slug }: { slug: string }) {
   const [q, setQ] = useState("")
   const [page, setPage] = useState(1)
   const query = useDebounced(q)
@@ -64,7 +245,6 @@ export function UniversityOversight({ slug }: { slug: string }) {
   if (!data) return <Loading error={error} />
   return (
     <div className="grid min-w-0 gap-4 *:min-w-0">
-      <PageTitle>Oversight</PageTitle>
       <p className="max-w-[70ch] text-body-sm text-body">
         Your affiliated colleges&apos; academics: registered students,
         attendance over the last {data.days.attendance} days, the latest
@@ -228,6 +408,7 @@ export function UniversityCollegeView({
               "Attendance",
               "SGPA",
               "Coding lab",
+              "Placement",
             ]}
           >
             {data.items.map((s) => (
@@ -259,6 +440,9 @@ export function UniversityCollegeView({
                   )}
                 </td>
                 <td className="tabular-nums">{s.submissions}</td>
+                <td>
+                  <PlacementCell placement={s.placement} />
+                </td>
               </tr>
             ))}
           </Table>

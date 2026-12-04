@@ -10,12 +10,12 @@ import {
 import { courseResult, semesterResult } from "@workspace/judge"
 import { z } from "zod"
 
-import { canFor, orgContext } from "@/features/orgs/server"
 import { likeTerm, pageOf, readPage } from "@/lib/api/paging"
 import { notFound } from "@/lib/api/route"
 
-import { needUniversity } from "./affiliation"
 import { coursesOf, scaleOf } from "./exams"
+import { universitySide } from "./side"
+import { studentPlacements } from "./placements"
 import { universityPrograms } from "./syllabus"
 
 /*
@@ -31,17 +31,6 @@ const { and, desc, eq, inArray, sql: raw } = { ...sql, sql: sql.sql }
 
 const ATTENDANCE_DAYS = 90
 const CODING_DAYS = 30
-
-async function universitySide(slug: string, user: User) {
-  const ctx = await orgContext(slug, user)
-  needUniversity(
-    ctx,
-    ctx.org.type === "university" && canFor(ctx, "university.colleges", [])
-      ? "university.colleges"
-      : "university.view"
-  )
-  return ctx
-}
 
 type Exam = typeof universityExams.$inferSelect
 
@@ -303,7 +292,13 @@ export async function universityCollege(
         students.map((s) => s.student_id)
       )
     : new Map()
-  const programs = await universityPrograms(ctx.org.id)
+  const [programs, placement] = await Promise.all([
+    universityPrograms(ctx.org.id),
+    studentPlacements(
+      collegeId,
+      students.map((s) => s.student_id)
+    ),
+  ])
   return {
     college,
     days: { attendance: ATTENDANCE_DAYS, coding: CODING_DAYS },
@@ -324,6 +319,7 @@ export async function universityCollege(
           s.counted > 0 ? Math.round((s.marked / s.counted) * 1000) / 10 : null,
         submissions: s.submissions,
         result: r && r.complete ? { sgpa: r.sgpa, backlogs: r.backlogs } : null,
+        placement: placement.get(s.student_id) ?? null,
       }
     }),
   }

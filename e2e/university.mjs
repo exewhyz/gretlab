@@ -374,6 +374,29 @@ check("a college that isn't affiliated now can't be opened", (await vc(`${U}/ove
 check("another university can't open this one's college", (await u2(`/orgs/uni-u2/oversight/${C1}`)).status === 404)
 check("a college has no oversight page", (await c1("/orgs/uni-c1/oversight")).status === 404)
 
+// ---------- placements in oversight
+const company = (name) => psql(`insert into placement_companies(org_id,name) values ('${C1}','${name}') returning id`).split("\n")[0]
+const drive = (co, kind) => psql(`insert into placement_drives(org_id,company_id,title,kind,opens_at,closes_at) values ('${C1}','${co}','Drive ${kind}','${kind}',now(),now() + interval '7 days') returning id`).split("\n")[0]
+const fullTime = drive(company("Infosys"), "full_time"), intern = drive(company("TCS"), "internship")
+for (const [h, opted] of [["uni-r1", false], ["uni-r2", false], ["uni-s1", false], ["uni-r3", false]]) psql(`insert into placement_profiles(org_id,user_id,passing_year,opted_out) values ('${C1}','${uid(h)}',2028,${opted}) on conflict (org_id,user_id) do update set passing_year = 2028`)
+psql(`insert into placement_applications(org_id,drive_id,student_id,status,offer_ctc) values ('${C1}','${fullTime}','${R1}','accepted',12), ('${C1}','${intern}','${R2}','offered',null), ('${C1}','${fullTime}','${uid("uni-s1")}','offered',30), ('${C1}','${fullTime}','${uid("uni-r3")}','offered',40)`)
+const pl = (await vc(`${U}/oversight/placements`)).json
+const plc = pl?.items?.find((c) => c.code === "FC1")
+check("placements: the latest passing-out year, by default", pl?.year === 2028 && pl.years.includes(2028), JSON.stringify(pl?.years))
+check("…each college's registered students only: eligible, placed, internships apart", plc?.students === 2 && plc.eligible === 2 && plc.placed === 1 && plc.placedPercent === 50 && plc.internships === 1 && plc.offers === 1, JSON.stringify(plc))
+check("…highest and median package of those placed", plc?.highest === 12 && plc.median === 12)
+check("…a college that left isn't in it", !pl?.items?.some((c) => c.name === "Second College"))
+check("…another passing year has nobody", (await vc(`${U}/oversight/placements?year=2030`)).json?.items?.find((c) => c.code === "FC1")?.students === 0)
+check("a member who doesn't oversee can't see placements", (await teacher(`${U}/oversight/placements`)).status === 403)
+check("another university sees none of this college's", !JSON.stringify((await u2("/orgs/uni-u2/oversight/placements")).json ?? {}).includes("FC1"))
+const oc2 = (await vc(`${U}/oversight/${C1}`)).json
+const st2 = (reg) => oc2?.items?.find((x) => x.regNo === reg)?.placement
+check("a college's page shows each student's placement: company and package", st2("FC120260001")?.status === "placed" && st2("FC120260001").company === "Infosys" && st2("FC120260001").package === 12 && st2("FC120260001").passingYear === 2028, JSON.stringify(st2("FC120260001")))
+check("…an internship only", st2("FC120260002")?.status === "internship" && st2("FC120260002").company === "TCS")
+const plCsv = await fetch(`${BASE}/api/v1${U}/oversight/placements?format=csv&year=2028`, { headers: { cookie: `next-auth.session-token=${await session("uni-vc@example.com")}` } })
+const plText = await plCsv.text()
+check("placements download as CSV, one line a college, logged", plCsv.status === 200 && plText.includes('"First College","FC1","2","2","1","50"') && psql(`select count(*) from audit_log where org_id='${id("uni-u")}' and action='university.export'`) === "1", plText.slice(0, 300))
+
 // ---------- the pages
 const browser = await chromium.launch()
 const errors = []
@@ -496,6 +519,13 @@ try {
   await up.getByTestId("oversight-student").first().waitFor({ timeout: 30000 })
   check("…and opens a college's students", (await up.getByTestId("oversight-student").count()) >= 2)
   await up.screenshot({ path: SHOTS + "university-oversight-college.png", fullPage: true })
+  check("…with each student's placement", (await up.getByTestId("oversight-student").filter({ hasText: "FC120260001" }).innerText()).includes("Infosys"))
+  await up.goto(`${BASE}${U}/manage/oversight`)
+  await up.getByRole("tab", { name: "Placements" }).click()
+  await up.getByTestId("oversight-placements").first().waitFor({ timeout: 30000 })
+  check("the Placements tab lists each college", (await up.getByTestId("oversight-placements").first().innerText()).includes("internship only"))
+  await up.waitForTimeout(400)
+  await up.screenshot({ path: SHOTS + "university-oversight-placements.png", fullPage: true })
   const ovPhone = await open("uni-vc@example.com", 390)
   await ovPhone.goto(`${BASE}${U}/manage/oversight`)
   await ovPhone.getByTestId("oversight-college").first().waitFor({ timeout: 30000 })
