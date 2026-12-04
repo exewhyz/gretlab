@@ -8,6 +8,12 @@ aren't listed.
 
 ## 4 December 2026
 
+### Payroll: pay earlier in the year
+
+- Staff pay can carry taxable pay and TDS from earlier in a financial year (months paid before
+  payroll moved to GretLab, or a previous employer's). It counts toward that year's tax, so an
+  organization starting payroll mid-year deducts the right TDS.
+
 ### University oversight: placements and NIRF
 
 - A university's **Oversight** has two new tabs. **Placements** shows each affiliated college's

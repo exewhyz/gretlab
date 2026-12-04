@@ -142,8 +142,9 @@ export function PrivacyPolicy({ facts }: { facts: LegalFacts }) {
             </Item>
             <Item term="Pay">
               if you&apos;re on the staff of an organization that runs payroll in {site}: your
-              salary structure and amounts, your income tax regime and declared deductions, your
-              gender (for professional tax), your PAN, bank account and IFSC, UAN and ESI number,
+              salary structure and amounts, your income tax regime and declared deductions, any
+              pay and tax from earlier in the financial year you declare, your gender (for
+              professional tax), your PAN, bank account and IFSC, UAN and ESI number,
               and each month&apos;s payslip (days paid, earnings, deductions, the employer&apos;s
               contributions, net pay). PAN, account, UAN and ESI numbers are stored sealed. You see
               your own payslips; people your organization lets run or see payroll see everyone&apos;s,
