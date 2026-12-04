@@ -2,7 +2,6 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 
 import {
-  alumniFigures,
   inTouch,
   passingYearOf,
   postOpen,
@@ -133,42 +132,4 @@ test("a list line: email, name, passing year, branch", () => {
   assert.equal(readAlumniLine("a@b.co, X, 2028", 2026).ok, false)
   assert.equal(readAlumniLine("a@b.co, X, twenty", 2026).ok, false)
   assert.equal(readAlumniLine("a@b.co", 2026).ok, false)
-})
-
-test("figures: by batch newest first, in touch, listed, companies merged by case, higher studies", () => {
-  const f = alumniFigures(
-    [
-      { ...someone },
-      {
-        ...someone,
-        userId: "u2",
-        company: " infosys ",
-        listed: false,
-        updatedAt: null,
-        passingYear: 2021,
-      },
-      { ...someone, userId: "u3", company: "TCS", passingYear: 2022 },
-      {
-        ...someone,
-        userId: "u4",
-        company: "",
-        higherStudies: "IIT Bombay, MTech",
-        passingYear: null,
-      },
-    ],
-    NOW
-  )
-  assert.equal(f.total, 4)
-  assert.equal(f.inTouch, 3)
-  assert.equal(f.listed, 3)
-  assert.equal(f.higherStudies, 1)
-  assert.deepEqual(f.byBatch, [
-    { year: 2022, count: 2 },
-    { year: 2021, count: 1 },
-    { year: null, count: 1 },
-  ])
-  assert.deepEqual(f.companies, [
-    { company: "Infosys", count: 2 },
-    { company: "TCS", count: 1 },
-  ])
 })

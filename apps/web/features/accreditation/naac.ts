@@ -6,6 +6,7 @@ import {
   studentsPerFaculty,
 } from "@workspace/judge"
 
+import { alumniCounts } from "@/features/alumni/figures"
 import { classOutcomes } from "@/features/classes/server"
 import { notFound } from "@/lib/api/route"
 
@@ -302,6 +303,37 @@ export async function naacMetrics(slug: string, user: User, yearId?: string) {
         value: rupees(r.consultancy5),
         detail: fys,
         how: "Money received from verified consultancy, by financial year.",
+      }
+    )
+  }
+  // Criterion 5.4, alumni engagement (when the Alumni module is on).
+  if (ctx.modules.has("alumni")) {
+    const a = await alumniCounts(ctx.org.id, year.starts_on, year.ends_on)
+    metrics.push(
+      {
+        key: "alumni_in_touch",
+        ref: "5.4",
+        label: "Alumni in touch",
+        value:
+          a.total > 0 ? `${Math.round((a.inTouch / a.total) * 100)}%` : "—",
+        detail: `${a.inTouch} of ${a.total} alumni updated their profile in the last year`,
+        how: "Alumni in the register who updated their own alumni profile in the last 365 days.",
+      },
+      {
+        key: "alumni_events",
+        ref: "5.4",
+        label: "Alumni events",
+        value: String(a.events),
+        detail: "Held in the year",
+        how: "Alumni events posted by the alumni office, by the day they start.",
+      },
+      {
+        key: "alumni_jobs",
+        ref: "5.4",
+        label: "Jobs and internships posted by alumni",
+        value: String(a.jobs),
+        detail: "Posted in the year",
+        how: "Job and internship posts by people in the alumni register, not hidden.",
       }
     )
   }

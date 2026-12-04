@@ -33,11 +33,14 @@ import {
   TextInput,
 } from "@/components/form"
 import {
+  Card,
   Loading,
   PageTitle,
   Pager,
+  PercentBar,
   Table,
 } from "@/features/admin/components/shell"
+import type { alumniFigures } from "@/features/alumni/figures"
 import type { alumniRegister, importAlumni } from "@/features/alumni/server"
 import { api } from "@/lib/api/client"
 import type { ApiResult } from "@/lib/api/types"
@@ -57,12 +60,16 @@ export function AlumniOffice({ slug }: { slug: string }) {
         <TabsList>
           <TabsTrigger value="register">Register</TabsTrigger>
           <TabsTrigger value="posts">Posts</TabsTrigger>
+          <TabsTrigger value="figures">Figures</TabsTrigger>
         </TabsList>
         <TabsContent value="register" className="min-w-0 pt-4">
           <RegisterTab slug={slug} />
         </TabsContent>
         <TabsContent value="posts" className="min-w-0 pt-4">
           <AlumniPosts slug={slug} />
+        </TabsContent>
+        <TabsContent value="figures" className="min-w-0 pt-4">
+          <FiguresTab slug={slug} />
         </TabsContent>
       </Tabs>
     </div>
@@ -376,5 +383,76 @@ function ImportDialog({ slug, onDone }: { slug: string; onDone: () => void }) {
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+type FiguresData = ApiResult<typeof alumniFigures>
+
+function FiguresTab({ slug }: { slug: string }) {
+  const { data, error } = useQuery({
+    queryKey: ["org", slug, "alumni", "figures"],
+    queryFn: () => api<FiguresData>(`/orgs/${slug}/alumni/figures`),
+  })
+  if (!data) return <Loading error={error} />
+  const t = data.totals
+  return (
+    <div className="grid min-w-0 gap-4 *:min-w-0" data-testid="alumni-figures">
+      <Figures>
+        <Figure label="Alumni" value={String(t.total)} />
+        <Figure label="In touch this year" value={String(t.inTouch)} />
+        <Figure label="In the directory" value={String(t.listed)} />
+        <Figure label="Working" value={String(t.working)} />
+        <Figure label="Higher studies" value={String(t.higherStudies)} />
+      </Figures>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <div className="grid gap-3">
+            <h2 className="text-title-sm text-ink">By batch</h2>
+            {data.byBatch.length === 0 ? (
+              <p className="text-body-sm text-body">No alumni yet.</p>
+            ) : (
+              <Table headers={["Batch", "Alumni", "In touch"]}>
+                {data.byBatch.map((b) => (
+                  <tr key={b.year ?? "none"}>
+                    <td className="tabular-nums">{b.year ?? "Not known"}</td>
+                    <td className="tabular-nums">{b.count}</td>
+                    <td>
+                      <PercentBar
+                        value={
+                          b.count ? Math.round((b.inTouch / b.count) * 100) : 0
+                        }
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </Table>
+            )}
+          </div>
+        </Card>
+        <Card>
+          <div className="grid gap-3">
+            <h2 className="text-title-sm text-ink">Where they work</h2>
+            {data.companies.length === 0 ? (
+              <p className="text-body-sm text-body">Nobody has said yet.</p>
+            ) : (
+              <Table headers={["Company", "Alumni"]}>
+                {data.companies.map((c) => (
+                  <tr key={c.company}>
+                    <td>{c.company}</td>
+                    <td className="tabular-nums">{c.count}</td>
+                  </tr>
+                ))}
+              </Table>
+            )}
+          </div>
+        </Card>
+      </div>
+      <a
+        href={`/api/v1/orgs/${slug}/alumni/register?format=csv`}
+        className="w-fit text-body-sm text-primary underline-offset-2 hover:underline"
+      >
+        Download the register (CSV)
+      </a>
+    </div>
   )
 }

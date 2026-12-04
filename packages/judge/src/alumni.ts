@@ -1,6 +1,6 @@
 /**
  * Alumni (pure rules): who's in touch, what a viewer sees of an alumnus in the directory, whether
- * a post is still open, reading a line of an alumni list, and the office's figures.
+ * a post is still open, and reading a line of an alumni list.
  */
 
 export type Alumnus = {
@@ -99,39 +99,5 @@ export function readAlumniLine(
   return {
     ok: true,
     value: { email: email.toLowerCase(), name, passingYear, branch },
-  }
-}
-
-/** The office's figures over its alumni. */
-export function alumniFigures(alumni: Alumnus[], now: Date) {
-  const batches = new Map<number | null, number>()
-  const companies = new Map<string, { company: string; count: number }>()
-  let touch = 0
-  let listed = 0
-  let higher = 0
-  for (const a of alumni) {
-    batches.set(a.passingYear, (batches.get(a.passingYear) ?? 0) + 1)
-    if (inTouch(a.updatedAt, now)) touch++
-    if (a.listed) listed++
-    if (a.higherStudies.trim()) higher++
-    const company = a.company.trim()
-    if (company) {
-      const key = company.toLowerCase()
-      const c = companies.get(key) ?? { company, count: 0 }
-      c.count++
-      companies.set(key, c)
-    }
-  }
-  return {
-    total: alumni.length,
-    inTouch: touch,
-    listed,
-    higherStudies: higher,
-    byBatch: [...batches]
-      .map(([year, count]) => ({ year, count }))
-      .sort((a, b) => (b.year ?? -1) - (a.year ?? -1)),
-    companies: [...companies.values()]
-      .sort((a, b) => b.count - a.count || a.company.localeCompare(b.company))
-      .slice(0, 10),
   }
 }

@@ -169,6 +169,27 @@ try {
   psql(`delete from alumni_posts where title like 'Opening %'`)
   check("posting, hiding and deleting are in the activity log", Number(psql(`select count(*) from audit_log where org_id='${orgId}' and action in ('alumni.post','alumni.hide','alumni.delete')`)) >= 5)
 
+  // ---------- figures, the CSV and NAAC
+  psql(`update alumni set company = ' infosys ' where user_id='${uid("alu-n0")}'`)
+  check("a teacher can't read the figures", (await teacher(`${A}/figures`)).status === 403)
+  const fig = (await office(`${A}/figures`)).json
+  check("the figures: totals, by batch, in touch", fig?.totals?.total === 6 && fig.totals.inTouch === 1 && fig.totals.listed === 1 && fig.byBatch.find((b) => b.year === 2026)?.count === 2 && fig.byBatch.find((b) => b.year === 2026)?.inTouch === 1, JSON.stringify(fig?.totals))
+  check("…where they work, a company spelt two ways counted once", fig?.companies?.[0]?.company.toLowerCase() === "infosys" && fig.companies[0].count === 2, JSON.stringify(fig?.companies))
+  psql(`update users set name = '=HYPERLINK("x")' where email='alu-n1@example.com'`)
+  const csvRes = await fetch(`${BASE}/api/v1${A}/register?format=csv`, { headers: { cookie: `next-auth.session-token=${await session("alu-off@example.com")}` } })
+  const csv = await csvRes.text()
+  psql(`update users set name = 'Alu N1' where email='alu-n1@example.com'`)
+  check("the register downloads as CSV with the phone opened", csvRes.headers.get("content-type")?.startsWith("text/csv") && csv.includes("+91 98450 12345") && csv.split("\r\n").length === 8, csv.slice(0, 300))
+  check("…formulas defused", csv.includes(`"'=HYPERLINK`) && !csv.includes(`,"=HYPERLINK`))
+  check("…and the download logged", psql(`select count(*) from audit_log where org_id='${orgId}' and action='alumni.export'`) === "1")
+  check("a teacher can't download it", (await fetch(`${BASE}/api/v1${A}/register?format=csv`, { headers: { cookie: `next-auth.session-token=${await session("alu-t@example.com")}` } })).status === 403)
+  await owner(O, { method: "PATCH", body: { modules: { accreditation: true } } })
+  await office(P, { body: { kind: "event", title: "Spring meet", startsAt: "2027-03-01T10:00:00Z", endsAt: "2027-03-01T12:00:00Z" } })
+  const naac = (await owner(`${O}/accreditation/naac?year=${y2.id}`)).json
+  const m = (k) => naac?.metrics?.find((x) => x.key === k)
+  check("NAAC: alumni in touch", m("alumni_in_touch")?.value === "17%" && m("alumni_in_touch").ref === "5.4", JSON.stringify(m("alumni_in_touch")))
+  check("NAAC: alumni events in the year, and jobs alumni posted", m("alumni_events")?.value === "1" && m("alumni_jobs")?.value === "1", JSON.stringify([m("alumni_events"), m("alumni_jobs")]))
+
   // ---------- the page
   const browser = await chromium.launch()
   const errors = []
@@ -214,6 +235,11 @@ try {
     await st.getByRole("article", { name: "Backend engineer" }).waitFor({ timeout: 30000 })
     check("a student sees their interest already sent", await st.getByRole("article", { name: "Backend engineer" }).getByRole("button", { name: "Interest sent" }).isDisabled())
     await st.screenshot({ path: SHOTS + "alumni-posts-student.png", fullPage: true })
+    await p.getByRole("tab", { name: "Figures" }).click()
+    await p.getByTestId("alumni-figures").waitFor({ timeout: 30000 })
+    check("the office's figures page", (await p.getByTestId("alumni-figures").innerText()).includes("Where they work"))
+    await p.waitForTimeout(400) // the tab indicator slides across
+    await p.screenshot({ path: SHOTS + "alumni-figures.png", fullPage: true })
     const gp = await open("alu-g2@example.com", 1440)
     await gp.goto(`${BASE}${O}`)
     await gp.getByTestId("alumni-home").waitFor({ timeout: 30000 })
