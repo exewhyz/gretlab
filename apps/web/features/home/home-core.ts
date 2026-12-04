@@ -1,6 +1,7 @@
 import {
   attendance,
   getDb,
+  alumni,
   groupMembers,
   guardians,
   orgMembers,
@@ -39,7 +40,8 @@ import {
 
 const { and, eq, inArray } = sql
 
-export type HomeView = "admin" | "teacher" | "student" | "parent" | "staff"
+export type HomeView =
+  "admin" | "teacher" | "student" | "parent" | "staff" | "alumni"
 
 export const TEACHING: Permission[] = ["attendance.mark", "teaching.log"]
 
@@ -142,6 +144,14 @@ export async function viewsOf(
       )
       .limit(1)
     if (child) views.push("parent")
+  }
+  if (modules.has("alumni") && ctx.membership?.status === "active") {
+    const [alumnus] = await db
+      .select({ userId: alumni.userId })
+      .from(alumni)
+      .where(and(eq(alumni.orgId, ctx.org.id), eq(alumni.userId, user.id)))
+      .limit(1)
+    if (alumnus) views.push("alumni")
   }
   return views
 }

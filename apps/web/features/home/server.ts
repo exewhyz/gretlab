@@ -18,6 +18,7 @@ import {
 import { KINDS, kindTerms, readPlanFeatures } from "@workspace/judge"
 
 import { newApplications } from "@/features/admissions/server"
+import { alumniHome } from "@/features/alumni/directory"
 import { homeEvents } from "@/features/events/server"
 import { pendingLeaveCount } from "@/features/leave/server"
 import { canFor, heldAnywhere, orgContext } from "@/features/orgs/server"
@@ -146,6 +147,9 @@ export async function orgHome(slug: string, user: User) {
     views.includes("parent") ? parentHome(ctx, user) : null,
     homeRuns(ctx, user),
   ])
+  const alumni = views.includes("alumni")
+    ? await alumniHome(ctx.org.id, user.id)
+    : null
   const [mine, team, events] = await Promise.all([
     views.includes("student") ? myTraining(ctx, user) : null,
     views.includes("teacher") && ctx.modules.has("training")
@@ -165,6 +169,7 @@ export async function orgHome(slug: string, user: User) {
     student,
     parent,
     staff,
+    alumni,
     terms: kindTerms(ctx.org.type),
   }
 }

@@ -148,6 +148,7 @@ const ICONS: Record<string, Icon> = {
   research: BookOpenIcon,
   payroll: CurrencyInrIcon,
   alumni: UsersThreeIcon,
+  "alumni-network": UsersThreeIcon,
   "my-payslips": ReceiptIcon,
   "university-registrations": IdentificationBadgeIcon,
   "university-exams": ExamIcon,
@@ -262,6 +263,21 @@ function navFor(shell: Shell): { group: string; items: Item[] }[] {
         ],
       })
   }
+  // Alumni and current students: the alumni network.
+  if (
+    shell.modules.includes("alumni") &&
+    (shell.views.includes("alumni") || shell.views.includes("student"))
+  )
+    groups.push({
+      group: "Alumni",
+      items: [
+        {
+          key: "alumni-network",
+          label: "Alumni network",
+          href: `${base}/alumni`,
+        },
+      ],
+    })
   // Parents: each child.
   if (shell.views.includes("parent") && shell.children.length) {
     groups.push({

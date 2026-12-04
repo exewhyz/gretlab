@@ -14,6 +14,7 @@ import { AdminHome } from "./home-admin"
 import { ParentHome, StudentHome } from "./home-member"
 import { Home, TermsContext, UpcomingEvents, View } from "./home-parts"
 import { StaffHome } from "./home-staff"
+import { AlumniHome } from "@/features/alumni/components/alumni-home"
 import { TeacherHome } from "./home-teacher"
 
 const LABEL: Record<View, string> = {
@@ -22,6 +23,7 @@ const LABEL: Record<View, string> = {
   student: "My progress",
   parent: "My children",
   staff: "My work",
+  alumni: "Alumni",
 }
 
 /** The school's home: a dashboard for each of this person's views here (tabs if several). */
@@ -85,6 +87,9 @@ export function OrgHome({ slug }: { slug: string }) {
         )}
         {view === "staff" && data.staff && (
           <StaffHome slug={slug} data={data.staff} />
+        )}
+        {view === "alumni" && data.alumni && (
+          <AlumniHome slug={slug} data={data.alumni} />
         )}
       </div>
     </TermsContext.Provider>

@@ -37,7 +37,8 @@ export type StudentData = NonNullable<Home["student"]>
 
 export type ParentData = NonNullable<Home["parent"]>
 
-export type View = "admin" | "teacher" | "student" | "parent" | "staff"
+export type View =
+  "admin" | "teacher" | "student" | "parent" | "staff" | "alumni"
 
 /** The organization's own words (Students or Learners, Classes or Cohorts). */
 export const TermsContext = createContext<KindTerms>(KINDS.school.terms)

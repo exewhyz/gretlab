@@ -32,7 +32,7 @@ const cleanup = () => {
 }
 cleanup()
 psql(`insert into users(email,name,role) values ('admin@example.com','Admin','admin') on conflict (email) do nothing`)
-for (const h of ["alu-o", "alu-off", "alu-t", "alu-g1", "alu-g2", "alu-s", "alu-old"]) psql(`insert into users(email,name,role,handle) values ('${h}@example.com','${h} Name','student','${h}')`)
+for (const h of ["alu-o", "alu-off", "alu-t", "alu-g1", "alu-g2", "alu-s", "alu-old", "alu-x"]) psql(`insert into users(email,name,role,handle) values ('${h}@example.com','${h} Name','student','${h}')`)
 const uid = (h) => psql(`select id from users where email='${h}@example.com'`)
 const session = (email) => encode({ token: { email }, secret: SECRET })
 const client = async (email) => {
@@ -42,7 +42,7 @@ const client = async (email) => {
     return { status: res.status, json: await res.json().catch(() => null) }
   }
 }
-const [admin, owner, office, teacher] = await Promise.all(["admin@example.com", "alu-o@example.com", "alu-off@example.com", "alu-t@example.com"].map(client))
+const [admin, owner, office, teacher, g1c, g2c, studentc, outsider] = await Promise.all(["admin@example.com", "alu-o@example.com", "alu-off@example.com", "alu-t@example.com", "alu-g1@example.com", "alu-g2@example.com", "alu-s@example.com", "alu-x@example.com"].map(client))
 
 try {
   await admin("/admin/organizations", { body: { name: "Alu College", slug: "alu-college", type: "college", ownerEmail: "alu-o@example.com" } })
@@ -105,6 +105,32 @@ try {
   check("…and searches", (await office(`${A}/register?q=Zero`)).json?.total === 1)
   check("adding is in the activity log", psql(`select count(*) from audit_log where org_id='${orgId}' and action in ('alumni.add','alumni.import')`) === "2")
 
+  // ---------- profiles and the directory
+  check("an alumnus starts unlisted", (await g1c(`${A}/me`)).json?.profile?.listed === false)
+  check("a student sees nobody while nobody is listed", (await studentc(A)).json?.total === 0)
+  check("a teacher who's neither alumnus nor student can't open the directory", (await teacher(A)).status === 403)
+  check("someone outside the college gets nothing", (await outsider(A)).status === 404)
+  check("a student has no alumni profile", (await studentc(`${A}/me`)).json?.error?.code === "not_alumnus")
+  const profile = { company: "Infosys", role: "Engineer", city: "Bengaluru", higherStudies: "", linkedin: "https://www.linkedin.com/in/alu-g1", note: "Happy to mentor", phone: "+91 98450 12345", listed: true, contactable: false }
+  check("a LinkedIn address that isn't LinkedIn is refused", (await g1c(`${A}/me`, { method: "PUT", body: { ...profile, linkedin: "https://evil.example.com/x" } })).status === 400)
+  check("an alumnus saves their profile and lists themselves", (await g1c(`${A}/me`, { method: "PUT", body: profile })).json?.profile?.inTouch === true)
+  check("…the phone stored sealed", !psql(`select coalesce(phone,'') from alumni where user_id='${uid("alu-g1")}'`).includes("98450"))
+  const seen = (await studentc(A)).json
+  const card = seen?.items?.[0]
+  check("a student sees the listed alumnus with their work, not their contact details", seen?.total === 1 && card?.company === "Infosys" && card.city === "Bengaluru" && card.email === null && card.phone === null, JSON.stringify(card))
+  check("…nor anyone unlisted", !seen?.items?.some((a) => a.name.startsWith("alu-g2")))
+  await g1c(`${A}/me`, { method: "PUT", body: { ...profile, contactable: true } })
+  const contact = (await g2c(A)).json?.items?.find((a) => a.company === "Infosys")
+  check("contactable: another alumnus sees email and phone", contact?.email === "alu-g1@example.com" && contact.phone === "+91 98450 12345", JSON.stringify(contact))
+  check("an unlisted alumnus still sees themselves, marked", (await g2c(A)).json?.items?.some((a) => a.me && !a.listed))
+  check("the directory searches by company", (await studentc(`${A}?q=infos`)).json?.total === 1 && (await studentc(`${A}?q=nowhere`)).json?.total === 0)
+  const officeDir = (await office(A)).json
+  check("the office sees everyone, listed or not", officeDir?.office === true && officeDir.total === 6)
+  check("the register counts the one in touch and listed", (await office(`${A}/register`)).json?.counts?.inTouch === 1 && (await office(`${A}/register`)).json?.counts?.listed === 1)
+  const home = (await g1c(`${O}/home`)).json
+  check("an alumnus's home has an alumni view", home?.views?.includes("alumni") && home.alumni?.listed === true && home.alumni.directory === 1, JSON.stringify(home?.views))
+  check("a student's home doesn't", !(await studentc(`${O}/home`)).json?.views?.includes("alumni"))
+
   // ---------- the page
   const browser = await chromium.launch()
   const errors = []
@@ -132,6 +158,27 @@ try {
     await p.waitForFunction(() => document.querySelectorAll('[data-testid="alumni-row"]').length === 2, null, { timeout: 15000 })
     check("the batch filter narrows the list", (await p.getByTestId("alumni-row").count()) === 2)
     await p.screenshot({ path: SHOTS + "alumni-register.png", fullPage: true })
+    const gp = await open("alu-g2@example.com", 1440)
+    await gp.goto(`${BASE}${O}`)
+    await gp.getByTestId("alumni-home").waitFor({ timeout: 30000 })
+    check("an alumnus's home shows their profile and the network", (await gp.getByTestId("alumni-home").innerText()).includes("Not in the directory"))
+    check("…with Alumni network in the sidebar", await gp.getByRole("link", { name: "Alumni network" }).first().isVisible())
+    await gp.screenshot({ path: SHOTS + "alumni-home.png", fullPage: true })
+    await gp.getByRole("link", { name: "Fill in your profile" }).click()
+    await gp.getByTestId("alumni-profile").waitFor({ timeout: 30000 })
+    await gp.getByLabel("Company").fill("TCS")
+    await gp.getByLabel("City").fill("Pune")
+    await gp.getByRole("checkbox", { name: "List me in the alumni directory" }).click()
+    await gp.getByRole("button", { name: "Save profile" }).click()
+    await gp.getByText("Profile saved.").first().waitFor({ timeout: 15000 })
+    check("an alumnus fills in and lists their profile from the page", psql(`select company||'|'||listed from alumni where user_id='${uid("alu-g2")}'`) === "TCS|true")
+    await gp.screenshot({ path: SHOTS + "alumni-profile.png", fullPage: true })
+    const sp = await open("alu-s@example.com", 390)
+    await sp.goto(`${BASE}${O}/alumni`)
+    await sp.getByTestId("alumni-card").first().waitFor({ timeout: 30000 })
+    check("a student browses the directory on a phone", (await sp.getByTestId("alumni-card").count()) === 2)
+    check("…without sideways scrolling", await sp.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1))
+    await sp.screenshot({ path: SHOTS + "alumni-directory-phone.png", fullPage: true })
     const phone = await open("alu-off@example.com", 390)
     await phone.goto(`${BASE}${O}/manage/alumni`)
     await phone.getByTestId("alumni-row").first().waitFor({ timeout: 30000 })
