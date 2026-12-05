@@ -4967,3 +4967,32 @@ export const alumniInterests = pgTable(
   },
   (table) => [primaryKey({ columns: [table.postId, table.userId] })]
 )
+
+/**
+ * Each student's dues on each fee plan that reaches them, kept for the Dues report (the owner's
+ * decision, 4 December 2026): refreshed for everyone by a background job every night and when a
+ * plan changes, and for one student whenever they pay, get a concession or a receipt is
+ * cancelled. Only plans with something owed have a row.
+ */
+export const feeDues = pgTable(
+  "fee_dues",
+  {
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    studentId: uuid("student_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    planId: uuid("plan_id")
+      .notNull()
+      .references(() => feePlans.id, { onDelete: "cascade" }),
+    owed: integer("owed").notNull(),
+    overdue: integer("overdue").notNull(),
+    daysLate: integer("days_late").notNull().default(0),
+    computedAt: timestamp("computed_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.orgId, table.studentId, table.planId] }),
+    index("fee_dues_org_overdue").on(table.orgId, table.overdue),
+  ]
+)
