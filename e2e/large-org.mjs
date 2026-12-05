@@ -37,6 +37,8 @@ const psql = (q) => execFileSync("docker", ["compose", "-f", ROOT + "docker-comp
 const cleanup = () => {
   psql(`delete from email_outbox where to_address like 'lo-%@example.com'`)
   psql(`delete from submissions where user_id in (select id from users where email like 'lo-%@example.com')`)
+  // Problems outlive their organization (set null), so the test's own go first.
+  psql(`delete from problems where slug like 'lo-lib-%'`)
   psql(`delete from organizations where slug = 'lo-uni'`)
   psql(`delete from users where email like 'lo-%@example.com' or email like 'lo-twin@%'`)
 }
@@ -343,6 +345,23 @@ const promoteMs = Date.now() - started
 const enrolledNext = Number(psql(`select count(*) from enrolments where year_id = '${lastYear.id}'`))
 check(`promoting ${YEAR_STUDENTS} students to the next year, and making it current (${promoteMs} ms)`, promoted.status === 200 && promoted.json?.counts?.moved === YEAR_STUDENTS && enrolledNext === YEAR_STUDENTS && seated() === YEAR_STUDENTS && promoteMs < 30_000, JSON.stringify({ status: promoted.status, counts: promoted.json?.counts, enrolledNext, seated: seated(), body: JSON.stringify(promoted.json).slice(0, 300) }))
 
+
+// A library of 5,000 problems: a page, a search and a filter each answered from the database.
+psql(`insert into problems (slug, title, statement, org_id, published, level)
+  select 'lo-lib-' || i, 'Lo library problem ' || i, '[]'::jsonb, '${orgId}', i % 3 <> 0,
+    (array['easy','medium','hard'])[1 + i % 3]::text::problem_level
+  from generate_series(1, 5000) as i`)
+const libTimed = async (qs) => {
+  const t = Date.now()
+  const r = (await owner(`${O}/library?page=1&kind=problem&${qs}`)).json
+  return { r, ms: Date.now() - t }
+}
+const libAll = await libTimed("")
+const libSearch = await libTimed("q=problem%204999")
+const libDrafts = await libTimed("status=draft&detail=easy")
+check(`a library of 5,000 problems answers a page (${libAll.ms} ms), a search (${libSearch.ms} ms) and filters (${libDrafts.ms} ms)`,
+  libAll.r?.items?.length === 100 && libAll.r.counts.problems >= 5000 && libSearch.r?.items?.some((x) => x.title === "Lo library problem 4999") && libDrafts.r?.items?.every((x) => !x.published && x.level === "easy") && Math.max(libAll.ms, libSearch.ms, libDrafts.ms) < 3000,
+  JSON.stringify({ all: libAll.r?.items?.length, counts: libAll.r?.counts, search: libSearch.r?.items?.length, drafts: libDrafts.r?.total }))
 cleanup()
 console.log(failures ? `\n${failures} FAILED` : "\nALL PASSED")
 process.exit(failures ? 1 : 0)

@@ -8,6 +8,11 @@ aren't listed.
 
 ## 5 December 2026
 
+### The library opens at once at any size
+
+- The Library page (Dashboard › Library, Manage › Library) now loads a page at a time and
+  searches and filters on the server, so a library of thousands of problems opens straight away.
+
 ### Payroll: gratuity and statutory bonus
 
 - **Gratuity:** worked out when someone leaves, retires or dies, from their joining date and basic

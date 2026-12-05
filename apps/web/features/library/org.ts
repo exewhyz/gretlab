@@ -1,7 +1,14 @@
 import type { User } from "@workspace/db"
 import type { Permission } from "@workspace/judge"
+import type { z } from "zod"
 
-import { canAnywhere, canFor, orgContext, writeAudit } from "@/features/orgs/server"
+import {
+  canAnywhere,
+  canFor,
+  orgContext,
+  writeAudit,
+  type OrgContext,
+} from "@/features/orgs/server"
 import { ApiError } from "@/lib/api/route"
 
 import {
@@ -9,6 +16,8 @@ import {
   copyToLibrary,
   deleteCollection,
   getLibrary,
+  libraryPage,
+  libraryQuerySchema,
   saveCollection,
 } from "./server"
 
@@ -29,13 +38,31 @@ export async function orgLibrary(slug: string, user: User) {
   const library = await getLibrary(ctx.org.id, user.id)
   return {
     ...library,
-    /** A university's people who may share its own items with its affiliated colleges. */
-    shareWithColleges:
-      ctx.org.type === "university" &&
-      ctx.modules.has("affiliation") &&
-      canFor(ctx, "university.share", []),
+    shareWithColleges: sharesWithColleges(ctx),
   }
 }
+
+/** A page of the college's library (see libraryPage). */
+export async function orgLibraryPage(
+  slug: string,
+  user: User,
+  f: z.infer<typeof libraryQuerySchema>
+) {
+  const ctx = await libraryContext(slug, user)
+  return {
+    ...(await libraryPage(ctx.org.id, user.id, f)),
+    shareWithColleges: sharesWithColleges(ctx),
+  }
+}
+
+function sharesWithColleges(ctx: OrgContext) {
+  return (
+    ctx.org.type === "university" &&
+    ctx.modules.has("affiliation") &&
+    canFor(ctx, "university.share", [])
+  )
+}
+
 
 export async function orgCopyToLibrary(
   slug: string,

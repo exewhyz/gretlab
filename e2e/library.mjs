@@ -33,6 +33,8 @@ const cleanup = () => {
   psql(`delete from users where email like 'lib-%'`)
 }
 cleanup()
+// The platform admin (ADMIN_EMAILS), so the suite runs on its own as well as after the others.
+psql(`insert into users(email,name,role) values ('admin@example.com','Admin','admin') on conflict (email) do nothing`)
 for (const email of ["lib-a@example.com", "lib-b@example.com", "lib-solo@example.com"]) {
   const h = email.split("@")[0]
   psql(`insert into users(email,name,role,handle) values ('${email}','${h}','student','${h}')`)
@@ -109,6 +111,26 @@ check("the library shows collections and their items", after.collections.find((c
 check("other colleges can't touch it", (await b(`/orgs/libtest-b/collections/${col.json.id}`, { method: "DELETE" })).status === 404)
 check("taking items out", (await a(`/orgs/libtest-a/collections/${col.json.id}`, { method: "PATCH", body: { remove: [{ kind: "question", id: own.json.id }] } })).status === 200 && (await a("/orgs/libtest-a/library")).json.collections.find((c) => c.id === col.json.id)?.size === 1)
 
+// ---------- a page at a time, filtered on the server
+const pg = async (api, path, qs) => (await api(`${path}?page=1&${qs}`)).json
+const libA = "/orgs/libtest-a/library"
+const libQ = await pg(a, libA, "kind=question&q=lib")
+const pageTitles = (r) => (r?.items ?? []).map((x) => x.title)
+check("a page of the library searches on the server", pageTitles(libQ).includes("lib Everyone") && pageTitles(libQ).includes("lib A's own") && !pageTitles(libQ).includes("lib Staff") && libQ.page === 1 && libQ.perPage === 100, JSON.stringify(pageTitles(libQ)))
+const whole = (await a(libA)).json
+check("…its counts match the whole library's", libQ.counts.questions === whole.questions.length && libQ.counts.problems === whole.problems.length)
+check("…the collection filter", pageTitles(await pg(a, libA, `kind=question&collection=${col.json.id}`)).join() === "lib Everyone")
+const oursQ = pageTitles(await pg(a, libA, "kind=question&source=ours"))
+check("…the source filter", oursQ.includes("lib A's own") && !oursQ.includes("lib Everyone"), oursQ.join(", "))
+const singles = (await pg(a, libA, "kind=question&detail=single"))?.items ?? []
+check("…the type filter", singles.length > 0 && singles.every((x) => x.kind === "single"))
+const drafts = (await pg(a, libA, "kind=problem&status=draft"))?.items ?? []
+check("…the status filter", drafts.every((x) => !x.published) && (await pg(a, libA, "kind=problem&status=published")).items.every((x) => x.published))
+check("…a page past the end is the last page", (await a(`${libA}?page=999&kind=question`)).json?.page === (await a(`${libA}?page=999&kind=question`)).json?.pages)
+check("…a filter that isn't one is refused", (await a(`${libA}?page=1&source=elsewhere`)).status === 400)
+check("…and rows carry their collections and sharing", (await pg(a, libA, `kind=question&q=${encodeURIComponent("lib Everyone")}`))?.items?.[0]?.collections?.includes(col.json.id))
+check("the platform's library pages too, staff-only items included", pageTitles(await pg(admin, "/admin/library", `kind=question&q=${encodeURIComponent("lib Staff")}`)).includes("lib Staff"))
+
 // ---------- the pages
 const browser = await chromium.launch()
 const open = async (email) => {
@@ -139,6 +161,8 @@ await college.goto(`${BASE}/orgs/libtest-a/manage/library`)
 await college.getByRole("tab", { name: /Questions/ }).click({ timeout: 30000 })
 await college.getByTestId("collections").getByRole("button", { name: /lib Mid-sem/ }).click()
 await college.getByTestId("library-row").first().waitFor({ timeout: 15000 })
+// The page is asked for from the server: wait for the filtered page to replace the last one.
+await college.waitForFunction(() => document.querySelectorAll('[data-testid="library-row"]').length === 1, null, { timeout: 15000 }).catch(() => {})
 check("a collection filters the list", (await college.getByTestId("library-row").count()) === 1)
 await college.getByTestId("collections").getByRole("button", { name: /Everything/ }).click()
 await college.getByLabel("Source").selectOption("platform")

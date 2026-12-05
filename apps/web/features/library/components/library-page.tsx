@@ -1,8 +1,13 @@
 "use client"
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 import Link from "next/link"
-import { useMemo, useState } from "react"
+import { useState } from "react"
 
 import { Button } from "@workspace/ui/components/button"
 import { Checkbox } from "@workspace/ui/components/checkbox"
@@ -30,12 +35,18 @@ import {
   TextInput,
 } from "@/components/form"
 import { useViewer } from "@/features/account/use-viewer"
-import { Loading, PageTitle, Table } from "@/features/admin/components/shell"
+import {
+  Loading,
+  PageTitle,
+  Pager,
+  Table,
+} from "@/features/admin/components/shell"
 import { useOwner } from "@/features/admin/owner"
 import { KIND_LABEL } from "@/features/questions/components/question-editor"
 import { api } from "@/lib/api/client"
+import { useDebounced } from "@/lib/use-debounced"
 import type { ApiResult } from "@/lib/api/types"
-import type { orgLibrary } from "@/features/library/org"
+import type { orgLibraryPage } from "@/features/library/org"
 import type { orgCopyToLibrary } from "@/features/library/org"
 
 type Kind = "problem" | "question"
@@ -67,7 +78,8 @@ interface LibraryQuestion extends Base {
   tags: string[]
   marksItself: boolean
 }
-type Library = ApiResult<typeof orgLibrary>
+type Library = ApiResult<typeof orgLibraryPage>
+type Row = LibraryProblem | LibraryQuestion
 
 const SHARING_LABEL: Record<Sharing, string> = {
   everyone: "Every college",
@@ -75,7 +87,6 @@ const SHARING_LABEL: Record<Sharing, string> = {
   owner: "Staff only",
   affiliates: "Affiliated colleges",
 }
-const PAGE = 100
 
 /**
  * The library: everything this owner has, and what's shared with it, in one place, with
@@ -91,18 +102,35 @@ export function LibraryPage() {
     (viewer?.user?.platform.permissions ?? []).includes(
       "platform.library.share"
     )
-  const { data, error } = useQuery({
-    queryKey: owner.key("library"),
-    queryFn: () => api<Library>(owner.api("/library")),
-  })
   const [tab, setTab] = useState<Kind>("problem")
   const [collection, setCollection] = useState<string>("")
   const [search, setSearch] = useState("")
   const [source, setSource] = useState("")
   const [detail, setDetail] = useState("")
   const [status, setStatus] = useState("")
-  const [shown, setShown] = useState(PAGE)
-  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [page, setPage] = useState(1)
+  // What's ticked, kept across pages (by id, with the row, for what the actions need to know).
+  const [picked, setPicked] = useState<Map<string, Row>>(new Map())
+  const q = useDebounced(search.trim())
+  // A page at a time, searched and filtered on the server, so a library of any size opens at once.
+  const params = new URLSearchParams({ kind: tab, page: String(page) })
+  if (q) params.set("q", q)
+  if (collection) params.set("collection", collection)
+  if (source) params.set("source", source)
+  if (detail) params.set("detail", detail)
+  if (status) params.set("status", status)
+  const { data, error, isPlaceholderData } = useQuery({
+    queryKey: [...owner.key("library"), params.toString()],
+    queryFn: () => api<Library>(owner.api(`/library?${params}`)),
+    placeholderData: keepPreviousData,
+  })
+  /** A filter changed: back to the first page. */
+  const refilter =
+    <T,>(set: (v: T) => void) =>
+    (v: T) => {
+      set(v)
+      setPage(1)
+    }
   const [dialog, setDialog] = useState<
     null | { type: "collection"; id: string | null } | { type: "share" }
   >(null)
@@ -113,28 +141,10 @@ export function LibraryPage() {
   const refresh = () =>
     client.invalidateQueries({ queryKey: owner.key("library") })
 
-  const rows: (LibraryProblem | LibraryQuestion)[] = useMemo(() => {
-    if (!data) return []
-    const q = search.trim().toLowerCase()
-    const all: (LibraryProblem | LibraryQuestion)[] =
-      tab === "problem" ? data.problems : data.questions
-    return all.filter(
-      (r) =>
-        (!collection || r.collections.includes(collection)) &&
-        (!source || r.source === source) &&
-        (!status || (status === "published") === r.published) &&
-        (!detail ||
-          (r.kind === "problem" ? (r as LibraryProblem).level : r.kind) ===
-            detail) &&
-        (!q ||
-          r.title.toLowerCase().includes(q) ||
-          r.tags.some((t) => t.toLowerCase().includes(q)) ||
-          r.owner.toLowerCase().includes(q))
-    )
-  }, [data, tab, collection, search, source, detail, status])
+  const rows = (data?.items ?? []) as Row[]
 
   const kindOf = (): Kind => tab
-  const selected = rows.filter((r) => picked.has(r.id))
+  const selected = [...picked.values()]
   const refs = selected.map((r) => ({ kind: kindOf(), id: r.id }))
   const change = useMutation({
     mutationFn: (body: {
@@ -147,7 +157,7 @@ export function LibraryPage() {
         body: { add: body.add ?? [], remove: body.remove ?? [] },
       }),
     onSuccess: () => {
-      setPicked(new Set())
+      setPicked(new Map())
       setMessage({ text: "Collection updated.", kind: "ok" })
       void refresh()
     },
@@ -159,7 +169,7 @@ export function LibraryPage() {
         body: { items: refs },
       }),
     onSuccess: (r) => {
-      setPicked(new Set())
+      setPicked(new Map())
       setMessage({
         text: `Copied ${r.created.length} into your library. Copies of problems start as drafts.`,
         kind: "ok",
@@ -182,7 +192,7 @@ export function LibraryPage() {
         },
       }),
     onSuccess: (r, sharing) => {
-      setPicked(new Set())
+      setPicked(new Map())
       setMessage({
         text:
           sharing === "affiliates"
@@ -198,7 +208,7 @@ export function LibraryPage() {
   if (!data) return <Loading error={error} />
   const universityShares = !platform && data.shareWithColleges === true
   const count = (kind: Kind) =>
-    kind === "problem" ? data.problems.length : data.questions.length
+    kind === "problem" ? data.counts.problems : data.counts.questions
   const current = data.collections.find((c) => c.id === collection)
   const editHref = (r: LibraryProblem | LibraryQuestion) =>
     r.source === "ours"
@@ -265,7 +275,8 @@ export function LibraryPage() {
               )}
               onClick={() => {
                 setCollection(c.id)
-                setPicked(new Set())
+                setPage(1)
+                setPicked(new Map())
               }}
             >
               <span className="truncate">{c.name}</span>
@@ -289,16 +300,16 @@ export function LibraryPage() {
             onValueChange={(v) => {
               setTab(v as Kind)
               setDetail("")
-              setPicked(new Set())
-              setShown(PAGE)
+              setPicked(new Map())
+              setPage(1)
             }}
           >
             <TabsList variant="line">
               <TabsTrigger value="problem">
-                Problems ({data.problems.length})
+                Problems ({data.counts.problems})
               </TabsTrigger>
               <TabsTrigger value="question">
-                Questions ({data.questions.length})
+                Questions ({data.counts.questions})
               </TabsTrigger>
             </TabsList>
           </Tabs>
@@ -308,13 +319,13 @@ export function LibraryPage() {
               placeholder="Search titles, tags, owners"
               className="w-64"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => refilter(setSearch)(e.target.value)}
             />
             <SelectInput
               aria-label="Source"
               className="w-40"
               value={source}
-              onChange={(e) => setSource(e.target.value)}
+              onChange={(e) => refilter(setSource)(e.target.value)}
             >
               <option value="">Any source</option>
               <option value="ours">Ours</option>
@@ -327,7 +338,7 @@ export function LibraryPage() {
               aria-label={tab === "problem" ? "Difficulty" : "Type"}
               className="w-40"
               value={detail}
-              onChange={(e) => setDetail(e.target.value)}
+              onChange={(e) => refilter(setDetail)(e.target.value)}
             >
               <option value="">
                 {tab === "problem" ? "Any difficulty" : "Any type"}
@@ -348,7 +359,7 @@ export function LibraryPage() {
               aria-label="Status"
               className="w-36"
               value={status}
-              onChange={(e) => setStatus(e.target.value)}
+              onChange={(e) => refilter(setStatus)(e.target.value)}
             >
               <option value="">Any status</option>
               <option value="published">Ready</option>
@@ -434,98 +445,98 @@ export function LibraryPage() {
               <Button
                 size="sm"
                 variant="ghost"
-                onClick={() => setPicked(new Set())}
+                onClick={() => setPicked(new Map())}
               >
                 Clear
               </Button>
             </div>
           )}
           {message && <FormMessage message={message} />}
-          <Table
-            headers={[
-              "",
-              "Title",
-              tab === "problem" ? "Difficulty" : "Type",
-              "Tags",
-              "Source",
-              ...(platform || universityShares ? ["Shared with"] : []),
-              "Status",
-            ]}
-          >
-            {rows.slice(0, shown).map((r) => {
-              const href = editHref(r)
-              return (
-                <tr key={r.id} data-testid="library-row">
-                  <td className="w-8">
-                    <Checkbox
-                      aria-label={`Select ${r.title}`}
-                      checked={picked.has(r.id)}
-                      onCheckedChange={(checked) =>
-                        setPicked((all) => {
-                          const next = new Set(all)
-                          if (checked) next.add(r.id)
-                          else next.delete(r.id)
-                          return next
-                        })
-                      }
-                    />
-                  </td>
-                  <td>
-                    {href ? (
-                      <Link
-                        href={href}
-                        className="font-medium text-ink underline-offset-2 hover:underline"
-                      >
-                        {r.title}
-                      </Link>
-                    ) : (
-                      <span className="font-medium text-ink">{r.title}</span>
-                    )}
-                    {r.copiedFrom && (
-                      <span className="ml-1 text-xs text-body">(copy)</span>
-                    )}
-                  </td>
-                  <td className="capitalize">
-                    {r.kind === "problem"
-                      ? (r as LibraryProblem).level
-                      : KIND_LABEL[r.kind]}
-                  </td>
-                  <td data-wrap className="max-w-56 min-w-40 text-caption">
-                    {r.tags.join(", ")}
-                  </td>
-                  <td className="text-caption">
-                    {r.source === "ours" ? "Ours" : r.owner}
-                  </td>
-                  {(platform || universityShares) && (
-                    <td className="text-caption" data-testid="sharing-cell">
-                      {r.source === "ours"
-                        ? r.sharing === "selected"
-                          ? `${r.sharedWith} chosen`
-                          : universityShares && r.sharing === "owner"
-                            ? "Only us"
-                            : SHARING_LABEL[r.sharing]
-                        : "—"}
+          <div className={isPlaceholderData ? "opacity-60" : undefined}>
+            <Table
+              headers={[
+                "",
+                "Title",
+                tab === "problem" ? "Difficulty" : "Type",
+                "Tags",
+                "Source",
+                ...(platform || universityShares ? ["Shared with"] : []),
+                "Status",
+              ]}
+            >
+              {rows.map((r) => {
+                const href = editHref(r)
+                return (
+                  <tr key={r.id} data-testid="library-row">
+                    <td className="w-8">
+                      <Checkbox
+                        aria-label={`Select ${r.title}`}
+                        checked={picked.has(r.id)}
+                        onCheckedChange={(checked) =>
+                          setPicked((all) => {
+                            const next = new Map(all)
+                            if (checked) next.set(r.id, r)
+                            else next.delete(r.id)
+                            return next
+                          })
+                        }
+                      />
                     </td>
-                  )}
-                  <td className="text-caption">
-                    {r.published ? "Ready" : "Draft"}
-                  </td>
-                </tr>
-              )
-            })}
-          </Table>
+                    <td>
+                      {href ? (
+                        <Link
+                          href={href}
+                          className="font-medium text-ink underline-offset-2 hover:underline"
+                        >
+                          {r.title}
+                        </Link>
+                      ) : (
+                        <span className="font-medium text-ink">{r.title}</span>
+                      )}
+                      {r.copiedFrom && (
+                        <span className="ml-1 text-xs text-body">(copy)</span>
+                      )}
+                    </td>
+                    <td className="capitalize">
+                      {r.kind === "problem"
+                        ? (r as LibraryProblem).level
+                        : KIND_LABEL[r.kind]}
+                    </td>
+                    <td data-wrap className="max-w-56 min-w-40 text-caption">
+                      {r.tags.join(", ")}
+                    </td>
+                    <td className="text-caption">
+                      {r.source === "ours" ? "Ours" : r.owner}
+                    </td>
+                    {(platform || universityShares) && (
+                      <td className="text-caption" data-testid="sharing-cell">
+                        {r.source === "ours"
+                          ? r.sharing === "selected"
+                            ? `${r.sharedWith} chosen`
+                            : universityShares && r.sharing === "owner"
+                              ? "Only us"
+                              : SHARING_LABEL[r.sharing]
+                          : "—"}
+                      </td>
+                    )}
+                    <td className="text-caption">
+                      {r.published ? "Ready" : "Draft"}
+                    </td>
+                  </tr>
+                )
+              })}
+            </Table>
+          </div>
           {rows.length === 0 && (
             <p className="text-body-sm text-body">Nothing matches.</p>
           )}
-          {rows.length > shown && (
-            <Button
-              variant="outline"
-              className="justify-self-start"
-              onClick={() => setShown(shown + PAGE)}
-            >
-              Show more ({rows.length - shown} left)
-            </Button>
-          )}
+          <Pager
+            page={data.page}
+            pages={data.pages}
+            total={data.total}
+            perPage={data.perPage}
+            onPage={setPage}
+          />
         </div>
       </div>
       {dialog?.type === "collection" && (
@@ -549,7 +560,7 @@ export function LibraryPage() {
             .map((r) => ({ kind: kindOf(), id: r.id, title: r.title }))}
           onDone={() => {
             setDialog(null)
-            setPicked(new Set())
+            setPicked(new Map())
             void refresh()
           }}
         />
