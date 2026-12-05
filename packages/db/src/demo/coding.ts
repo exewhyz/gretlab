@@ -7,7 +7,7 @@ import {
   submissions,
 } from "../index.ts"
 
-import { at, chance, db, insertAll, random } from "./shared.ts"
+import { ADDITIVE, at, chance, db, insertAll, random } from "./shared.ts"
 import { accepted, wrong, type Problem } from "./cohort.ts"
 import type { SchoolResult } from "./school.ts"
 
@@ -121,31 +121,34 @@ export async function buildSchoolCoding(
   }
   await insertAll(submissions, contestSubs)
 
-  // One the platform runs next week, open to everyone.
-  const [next] = await db
-    .insert(contests)
-    .values({
-      slug: "gretlab-weekly-practice-round",
-      title: "Weekly practice round",
-      description:
-        "Open to everyone. Two hours, five problems, from easy to hard.",
-      startsAt: at(6, 13, 30),
-      endsAt: at(6, 15, 30),
-      published: true,
-      orgId: null,
-    })
-    .returning({ id: contests.id })
-  await insertAll(
-    contestProblems,
-    library
-      .slice(10, 15)
-      .map((p, i) => ({
-        contestId: next!.id,
-        problemId: p.id,
-        label: "ABCDE"[i]!,
-        position: i,
-      }))
-  )
+  // One the platform runs next week, open to everyone: not beside real data, where real
+  // people would see it.
+  if (!ADDITIVE) {
+    const [next] = await db
+      .insert(contests)
+      .values({
+        slug: "gretlab-weekly-practice-round",
+        title: "Weekly practice round",
+        description:
+          "Open to everyone. Two hours, five problems, from easy to hard.",
+        startsAt: at(6, 13, 30),
+        endsAt: at(6, 15, 30),
+        published: true,
+        orgId: null,
+      })
+      .returning({ id: contests.id })
+    await insertAll(
+      contestProblems,
+      library
+        .slice(10, 15)
+        .map((p, i) => ({
+          contestId: next!.id,
+          problemId: p.id,
+          label: "ABCDE"[i]!,
+          position: i,
+        }))
+    )
+  }
   console.log(
     `  school coding lab: ${subs.length} submissions, 2 contests (${contestSubs.length} contest submissions)`
   )

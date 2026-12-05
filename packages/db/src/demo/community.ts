@@ -6,6 +6,7 @@ import {
   at,
   chance,
   db,
+  ADDITIVE,
   emailFor,
   give,
   group,
@@ -89,21 +90,24 @@ export async function buildCommunity() {
     { orgId: org.id, text: "Welcome! Join the groups you like under Groups, and say hi at the next meetup.", audience: [], authorId: owner!.id, createdAt: at(-20) },
   ])
 
-  // The platform's own demo staff.
-  const [support, content, auditor] = await makeUsers([
-    { name: "Platform Support", email: emailFor("support", "platform") },
-    { name: "Platform Content", email: emailFor("content", "platform") },
-    { name: "Platform Auditor", email: emailFor("auditor", "platform") },
-  ])
-  // As the app records staff: a platform role, and "teacher" on the account.
-  await db.update(users).set({ role: "teacher" }).where(inArray(users.id, [support!.id, content!.id, auditor!.id]))
-  await insertAll(platformStaff, [
-    { userId: support!.id, systemRole: "support" },
-    { userId: content!.id, systemRole: "content_admin" },
-    { userId: auditor!.id, systemRole: "auditor" },
-  ])
-  remember("Platform", "Support (platform staff)", support!)
-  remember("Platform", "Content admin (platform staff)", content!)
-  remember("Platform", "Auditor (platform staff)", auditor!)
+  // The platform's own demo staff: only in a database of demo data alone. Beside real
+  // organizations, staff could look inside them with the shared demo password.
+  if (!ADDITIVE) {
+    const [support, content, auditor] = await makeUsers([
+      { name: "Platform Support", email: emailFor("support", "platform") },
+      { name: "Platform Content", email: emailFor("content", "platform") },
+      { name: "Platform Auditor", email: emailFor("auditor", "platform") },
+    ])
+    // As the app records staff: a platform role, and "teacher" on the account.
+    await db.update(users).set({ role: "teacher" }).where(inArray(users.id, [support!.id, content!.id, auditor!.id]))
+    await insertAll(platformStaff, [
+      { userId: support!.id, systemRole: "support" },
+      { userId: content!.id, systemRole: "content_admin" },
+      { userId: auditor!.id, systemRole: "auditor" },
+    ])
+    remember("Platform", "Support (platform staff)", support!)
+    remember("Platform", "Content admin (platform staff)", content!)
+    remember("Platform", "Auditor (platform staff)", auditor!)
+  }
   console.log(`  community: ${members.length} members, ${groups.length} open groups`)
 }

@@ -1,5 +1,7 @@
 import { scryptSync, randomBytes } from "node:crypto"
 
+import { sql } from "drizzle-orm"
+
 import { KINDS, ORG_TYPE_CONFIG, ROLE_TEMPLATES, SYSTEM_ROLES, type OrgType } from "@workspace/judge"
 
 import {
@@ -31,6 +33,13 @@ export const DEMO_PASSWORD = process.env.DEMO_PASSWORD ?? ""
 
 /** Demo addresses can never receive mail (.invalid), so nothing is ever sent to them. */
 export const DOMAIN = "demo.invalid"
+
+/**
+ * --add (and --remove): the demo goes in beside real data. Nothing platform-wide is made
+ * (no platform staff, who could look inside real organizations; no contest open to
+ * everyone), and only what the demo made is ever deleted.
+ */
+export const ADDITIVE = process.argv.some((a) => a.startsWith("--add=") || a.startsWith("--remove="))
 
 // scrypt like apps/web/features/auth/password.ts, worked out once (when the first account is
 // made, after demo.ts has checked the password): every demo account shares it.
@@ -140,6 +149,13 @@ export function emailFor(local: string, org: string) {
 }
 
 const handles = new Set<string>()
+
+/** Beside real accounts, the handles they already have are taken. */
+export async function reserveHandles() {
+  const rows = (await db.execute(sql`select handle from users where handle is not null`)) as unknown as { handle: string }[]
+  for (const r of rows) handles.add(r.handle)
+}
+
 function handleFor(email: string) {
   const base = email.split("@")[0]!.replace(/[^a-z0-9]+/g, "-").slice(0, 30) || "user"
   let h = base
