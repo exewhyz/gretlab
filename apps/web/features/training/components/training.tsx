@@ -32,6 +32,7 @@ import { orgPages } from "@/lib/paths"
 import type { ApiResult } from "@/lib/api/types"
 import type { listTraining } from "@/features/training/server"
 import type { issueCertificates } from "@/features/certificates/server"
+import type { trainingDetail } from "@/features/training/server"
 
 /*
  * Training (the "training" module): courses assigned to departments and teams with due
@@ -44,33 +45,7 @@ type Counts = Record<TrainingStatus, number>
 
 type List = ApiResult<typeof listTraining>
 
-interface Detail {
-  day: string
-  terms: KindTerms
-  training: {
-    courseId: string
-    groupId: string
-    course: string
-    group: string
-    dueOn: string | null
-    renewMonths: number | null
-    whole: boolean
-  }
-  people: {
-    id: string
-    name: string
-    email: string
-    team: string
-    status: TrainingStatus
-    validUntil: string | null
-    needBy: string | null
-    completedOn: string | null
-    certificate: string | null
-    progress: { done: number; total: number }
-  }[]
-  counts: Counts
-  canManage: boolean
-}
+type Detail = ApiResult<typeof trainingDetail>
 
 export const STATUS: Record<
   TrainingStatus,

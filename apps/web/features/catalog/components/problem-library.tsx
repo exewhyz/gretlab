@@ -28,16 +28,11 @@ import type { ApiResult } from "@/lib/api/types"
 import type { getLists } from "@/features/catalog/server"
 import type { getCatalog } from "@/features/catalog/server"
 import { formatDay } from "@/lib/format"
+import type { getDaily } from "@/features/catalog/server"
 
 type Catalog = ApiResult<typeof getCatalog>
 
-interface Daily {
-  day: string
-  problem: { slug: string; title: string; level: string } | null
-  solvedToday: boolean
-  streak: number
-  questions: DailyQuestionData[]
-}
+type Daily = NonNullable<ApiResult<typeof getDaily>>
 
 type ListSummary = ApiResult<typeof getLists>[number]
 

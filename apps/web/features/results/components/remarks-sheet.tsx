@@ -28,25 +28,10 @@ import { api } from "@/lib/api/client"
 import { orgPages } from "@/lib/paths"
 
 import { RESULT, fmt } from "./results-parts"
+import type { remarksSheet } from "@/features/results/server"
+import type { ApiResult } from "@/lib/api/types"
 
-export interface RemarksData {
-  exam: { id: string; name: string; published: boolean }
-  class: { id: string; name: string }
-  classTeacher: string | null
-  canWrite: boolean
-  bank: string[]
-  students: {
-    id: string
-    name: string
-    rollNo: number | null
-    percent: number | null
-    grade: string | null
-    result: string
-    rank: number | null
-    remark: string
-    subjects: { subject: string; text: string }[]
-  }[]
-}
+export type RemarksData = ApiResult<typeof remarksSheet>
 
 export const fill = (template: string, name: string) =>
   template.replaceAll("{name}", name.trim().split(/\s+/)[0] || "The student")

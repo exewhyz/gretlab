@@ -29,29 +29,10 @@ import { api } from "@/lib/api/client"
 import { orgPages } from "@/lib/paths"
 
 import { fmt } from "./results-parts"
+import type { paperSheet } from "@/features/results/server"
+import type { ApiResult } from "@/lib/api/types"
 
-export interface Sheet {
-  paper: {
-    id: string
-    subject: string
-    class: string
-    maxMarks: number
-    passMarks: number
-    heldOn: string | null
-  }
-  exam: { id: string; name: string; published: boolean }
-  canMark: boolean
-  students: {
-    id: string
-    name: string
-    rollNo: number | null
-    admissionNo: string | null
-    status: string
-    marks: number | null
-    absent: boolean
-    remark: string
-  }[]
-}
+export type Sheet = ApiResult<typeof paperSheet>
 
 export const markError = (text: string, max: number) => {
   if (text.trim() === "") return null

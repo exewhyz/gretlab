@@ -19,6 +19,7 @@ import { Card, Loading, PageTitle } from "@/features/admin/components/shell"
 import { api } from "@/lib/api/client"
 import type { ApiResult } from "@/lib/api/types"
 import type { sendTest } from "@/features/emails/server"
+import type { listTemplates } from "@/features/emails/server"
 
 /*
  * Dashboard › Emails: the wording of every email the site sends, with a live preview that
@@ -40,16 +41,7 @@ interface Template {
   changed: boolean
 }
 
-interface Data {
-  layout: { site: string; siteUrl: string }
-  footer: {
-    body: string
-    default: string
-    changed: boolean
-    vars: TemplateVar[]
-  }
-  templates: Template[]
-}
+type Data = ApiResult<typeof listTemplates>
 
 const FOOTER = "layout"
 

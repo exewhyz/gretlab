@@ -21,6 +21,7 @@ import { formatDate, formatDay } from "@/lib/format"
 import { loadRazorpay, type RazorpayAnswer } from "@/lib/razorpay-checkout"
 
 import { rupees } from "./fees-setup"
+import type { startOnlinePayment } from "@/features/fees/online"
 
 type Data = ApiResult<typeof myFees>
 type PlanFees = Data["plans"][number]
@@ -187,15 +188,7 @@ function PlanCard({
   )
 }
 
-type Order = {
-  orderId: string
-  keyId: string
-  amount: number
-  currency: string
-  name: string
-  description: string
-  prefill: { name: string; email: string }
-}
+type Order = ApiResult<typeof startOnlinePayment>
 
 function PayOnline({
   slug,

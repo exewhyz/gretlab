@@ -27,6 +27,8 @@ import { api } from "@/lib/api/client"
 
 import { GroupPicker } from "./group-picker"
 import { type Group, type Member, type Message } from "./manage-shared"
+import type { groupPeople } from "@/features/orgs/server"
+import type { ApiResult } from "@/lib/api/types"
 
 /*
  * The Groups page: a collapsible tree of an organization's groups (branches, batches,
@@ -35,21 +37,7 @@ import { type Group, type Member, type Message } from "./manage-shared"
  * inside, folded too, with search and paging.
  */
 
-export interface GroupPeopleData {
-  group: { id: string; name: string }
-  /** Last-level groups inside, where people added here go; empty for a last-level group. */
-  places: { id: string; path: string }[]
-  canAdd: boolean
-  canManage: boolean
-  people: {
-    userId: string
-    name: string | null
-    email: string
-    direct: boolean
-    notPlaced: boolean
-    in: string[]
-  }[]
-}
+export type GroupPeopleData = ApiResult<typeof groupPeople>
 
 export type Person = GroupPeopleData["people"][number]
 

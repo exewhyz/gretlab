@@ -36,6 +36,7 @@ import { api } from "@/lib/api/client"
 import { formatDateTime } from "@/lib/format"
 import type { ApiResult } from "@/lib/api/types"
 import type { getThread } from "@/features/discussions/server"
+import type { listThreads } from "@/features/discussions/server"
 
 /*
  * A class's discussion: threads and replies. Students and teachers post; teachers pin,
@@ -62,10 +63,7 @@ interface Post {
   voted: boolean
 }
 
-interface Board {
-  teacher: boolean
-  threads: (Post & { replies: number })[]
-}
+type Board = ApiResult<typeof listThreads>
 
 type Thread = ApiResult<typeof getThread>
 

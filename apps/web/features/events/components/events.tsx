@@ -45,6 +45,10 @@ import type { listEvents } from "@/features/events/server"
  * who's coming and cancel them.
  */
 
+/**
+ * Kept by hand on purpose: one shape for an event in the list, in its detail (with `people`) and
+ * on homes, from different server functions.
+ */
 export interface EventView {
   id: string
   title: string

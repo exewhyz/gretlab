@@ -21,11 +21,10 @@ import { Field, FormMessage, SelectInput, TextInput } from "@/components/form"
 import { Loading } from "@/features/admin/components/shell"
 import { api } from "@/lib/api/client"
 import { formatDate } from "@/lib/format"
+import type { classCertificates } from "@/features/certificates/server"
+import type { ApiResult } from "@/lib/api/types"
 
-interface Data {
-  issued: { id: string; code: string; title: string; student: string; issuedAt: string; revoked: boolean }[]
-  students: { id: string; name: string }[]
-}
+type Data = ApiResult<typeof classCertificates>
 
 /** A class's certificates, for its teachers: give them, see them, revoke one. */
 export function ClassCertificates({

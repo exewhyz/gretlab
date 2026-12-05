@@ -10,6 +10,8 @@ import { Checkbox } from "@workspace/ui/components/checkbox"
 import { FormMessage } from "@/components/form"
 import { Loading, PageTitle } from "@/features/admin/components/shell"
 import { api } from "@/lib/api/client"
+import type { orgPolicyView } from "@/features/notifications/policy-admin"
+import type { ApiResult } from "@/lib/api/types"
 
 type Switch = "inApp" | "email" | "userChoice" | "sms" | "whatsapp"
 type Switches = Record<Switch, boolean>
@@ -26,10 +28,7 @@ interface Row {
   locked: Switches
 }
 
-interface Data {
-  mail: boolean
-  events: Row[]
-}
+type Data = ApiResult<typeof orgPolicyView>
 
 const GROUPS: { audience: Row["audience"]; title: string }[] = [
   { audience: "students", title: "To students" },

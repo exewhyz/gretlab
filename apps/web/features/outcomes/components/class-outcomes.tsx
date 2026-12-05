@@ -15,24 +15,10 @@ import { SelectInput, TextInput } from "@/components/form"
 import { Loading, Table } from "@/features/admin/components/shell"
 import { api } from "@/lib/api/client"
 import { orgPages } from "@/lib/paths"
+import type { classOutcomes } from "@/features/classes/server"
+import type { ApiResult } from "@/lib/api/types"
 
-interface Report {
-  canEdit: boolean
-  rules: AttainmentRules
-  programOutcomes: { id: string; code: string; title: string; attainment: number | null }[]
-  outcomes: {
-    id: string
-    code: string
-    title: string
-    mapping: Record<string, number>
-    evidence: { assignment: string; problem: string; points: number }[]
-    assessed: number
-    reached: number
-    percent: number | null
-    level: number | null
-  }[]
-  students: { name: string; email: string; percents: (number | null)[] }[]
-}
+type Report = ApiResult<typeof classOutcomes>
 
 const STRENGTH = ["–", "1 low", "2 medium", "3 high"]
 

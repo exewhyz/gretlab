@@ -51,6 +51,7 @@ import {
   type CheckpointDraft,
 } from "./checkpoint-editor"
 import { KIND_NAME } from "./checkpoint-page"
+import type { orgCourse } from "@/features/courses/org"
 
 /*
  * Courses as their owner writes them: a list, and one course's outline of modules. Each
@@ -87,17 +88,7 @@ interface Module {
   checkpoints: CheckpointDraft[]
 }
 
-interface Course {
-  id: string
-  orgId: string | null
-  title: string
-  description: string
-  published: boolean
-  sharing: Sharing
-  editable: boolean
-  updatedAt: string
-  modules: (Omit<Module, "key"> & { id: string })[]
-}
+type Course = ApiResult<typeof orgCourse>
 
 const SHARING_LABEL: Record<Sharing, string> = {
   everyone: "Every college",

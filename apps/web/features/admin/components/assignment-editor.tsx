@@ -94,6 +94,10 @@ export interface AssignmentForm {
   run: ExecutionDraft
 }
 
+/**
+ * Kept by hand on purpose: one shape for an assignment and a template (from different server
+ * functions, platform and organization), which the form edits the same way.
+ */
 export interface StoredAssignment {
   updatedAt: string
   /** Templates have no address, dates or audience. */

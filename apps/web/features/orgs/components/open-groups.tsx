@@ -8,18 +8,10 @@ import { Button } from "@workspace/ui/components/button"
 import { FormMessage } from "@/components/form"
 import { Card, Loading, PageTitle } from "@/features/admin/components/shell"
 import { api } from "@/lib/api/client"
+import type { openGroups } from "@/features/orgs/server"
+import type { ApiResult } from "@/lib/api/types"
 
-interface Data {
-  terms: KindTerms
-  groups: {
-    id: string
-    name: string
-    description: string
-    members: number
-    lead: string | null
-    mine: boolean
-  }[]
-}
+type Data = ApiResult<typeof openGroups>
 
 /** A community's open groups: find one, join it, leave it. Yours first. */
 export function OpenGroups({ slug }: { slug: string }) {

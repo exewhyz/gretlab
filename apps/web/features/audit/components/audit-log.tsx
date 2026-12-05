@@ -17,6 +17,8 @@ import { SelectInput, TextInput } from "@/components/form"
 import { Loading, PageTitle } from "@/features/admin/components/shell"
 import { api } from "@/lib/api/client"
 import { formatDate } from "@/lib/format"
+import type { listAudit } from "@/features/orgs/server"
+import type { ApiResult } from "@/lib/api/types"
 
 interface Entry {
   id: string
@@ -37,14 +39,7 @@ interface Entry {
   createdAt: string
 }
 
-interface Page {
-  entries: Entry[]
-  next: string | null
-  filters: {
-    categories: { key: string; label: string }[]
-    people: { id: string; name: string; email: string }[]
-  }
-}
+type Page = ApiResult<typeof listAudit>
 
 interface Filters {
   q: string

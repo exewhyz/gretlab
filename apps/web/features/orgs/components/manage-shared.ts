@@ -6,61 +6,12 @@ import type { KindTerms, ModuleKey, Permission } from "@workspace/judge"
 import { api } from "@/lib/api/client"
 
 import type { OrgType } from "./public"
+import type { getManageSummary } from "@/features/orgs/server"
+import type { ApiResult } from "@/lib/api/types"
 
 /* Types, data hooks and tree helpers shared by the organization management screens. */
 
-export interface Summary {
-  org: {
-    slug: string
-    name: string
-    type: OrgType
-    description: string
-    website: string
-    listed: boolean
-    joinPolicy: "open" | "approval" | "invite"
-    emailDomains: string[]
-    groupLevels: string[]
-    active: boolean
-    languages: string[] | null
-    allowPaste: boolean
-    /** Where its code runs, and what the platform allows. */
-    execution?: {
-      server: boolean
-      browserGrading: boolean
-      platform: { server: boolean; browser: boolean; browserGrading: boolean }
-    }
-    /** Two-factor sign-in it requires, and the platform's own requirement. */
-    twoFactor?: {
-      required: "off" | "staff" | "everyone"
-      platform: "off" | "staff" | "everyone"
-    }
-    /** Time and memory per language for its own work (packages/judge/src/limits.ts). */
-    limits?: {
-      values: Record<string, { timeLimitMs?: number; memoryLimitMb?: number }>
-      ceiling: { timeMs: number; memoryMb: number }
-      languages: {
-        id: string
-        label: string
-        timeLimitMs: number
-        memoryLimitMb: number
-      }[]
-    }
-    moduleChoices: Partial<Record<ModuleKey, boolean>>
-    modules: ModuleKey[]
-    /** Modules this kind may have here, as the platform set them. */
-    moduleOptions?: {
-      key: ModuleKey
-      level: "optional" | "default"
-      /** False when the platform allows it but the organization's plan doesn't (billing). */
-      inPlan?: boolean
-    }[]
-    kind?: { label: string; description: string; terms: KindTerms }
-  }
-  permissions: Permission[]
-  orgWide: Permission[]
-  isOwner: boolean
-  counts: { members: number; pending: number; groups: number; invites: number }
-}
+export type Summary = ApiResult<typeof getManageSummary>
 
 export interface Group {
   id: string

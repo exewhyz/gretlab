@@ -60,6 +60,8 @@ import { useDebounced } from "@/lib/use-debounced"
 import type { ApiResult } from "@/lib/api/types"
 import type { orgGradebook } from "@/features/orgs/content"
 import type { orgRejudgeSystemErrors } from "@/features/orgs/content"
+import type { orgStudentAttempts } from "@/features/orgs/content"
+import type { orgStudentQuiz } from "@/features/orgs/content"
 
 /** The JSON form of the gradebook (the same route also answers CSV). */
 export type Gradebook = Exclude<
@@ -445,32 +447,7 @@ export function AssignmentGradebook({ id }: { id: string }) {
   )
 }
 
-export interface Attempts {
-  exam:
-    | (SittingView & {
-        ip: string | null
-        events: { kind: string; detail: string; at: string }[]
-      })
-    | null
-  student: { name: string | null; email: string }
-  problem: { title: string; points: number; rubric: RubricCriterion[] }
-  marks: Record<string, number>
-  holdFeedback: boolean
-  attempts: {
-    id: string
-    language: string
-    files: { path: string; content: string }[]
-    verdict: string | null
-    score: number | null
-    maxScore: number | null
-    passedTests: number | null
-    totalTests: number | null
-    createdAt: string
-    late: boolean
-    outside: boolean
-    comments: LineComment[]
-  }[]
-}
+export type Attempts = ApiResult<typeof orgStudentAttempts>
 
 /**
  * One student on one problem: their graded submissions (with rubric marks and line
@@ -964,27 +941,7 @@ export function ExtensionControl({
   )
 }
 
-export interface StudentQuiz {
-  student: { name: string | null; email: string }
-  savedAt: string | null
-  earned: number
-  max: number
-  held: boolean
-  questions: {
-    id: string
-    kind: "single" | "multiple" | "short" | "written"
-    prompt: string
-    options: { id: string; text: string }[]
-    correct: string[]
-    accepted: string[]
-    points: number
-    answer: string[] | string | null
-    earned: number | null
-    needsMarking: boolean
-    byTeacher: boolean
-    automatic: number | null
-  }[]
-}
+export type StudentQuiz = ApiResult<typeof orgStudentQuiz>
 
 /** One student's answers: the automatic marks, and a teacher's mark to replace any of them. */
 export function QuizMarking({

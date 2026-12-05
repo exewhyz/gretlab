@@ -31,25 +31,12 @@ import { PermissionPicker } from "@/features/orgs/components/permission-picker"
 import { api } from "@/lib/api/client"
 
 import { Loading, PageTitle } from "./shell"
+import type { kindsOverview } from "@/features/orgs/kinds"
+import type { ApiResult } from "@/lib/api/types"
 
 type Level = "off" | "optional" | "default"
 
-interface Overview {
-  modules: { key: string; label: string; description: string; ready: boolean }[]
-  kinds: {
-    key: string
-    label: string
-    description: string
-    examples: string
-    decides: string[]
-    terms: Record<string, string | null>
-    groupLevels: string[]
-    organizations: number
-    levels: Record<string, Level | null>
-    roles: RoleTemplate[]
-    rolesChanged: boolean
-  }[]
-}
+type Overview = ApiResult<typeof kindsOverview>
 
 interface RoleTemplate {
   key: string
