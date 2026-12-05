@@ -1,4 +1,4 @@
-import { scryptSync, randomBytes } from "node:crypto"
+import { createCipheriv, hkdfSync, scryptSync, randomBytes } from "node:crypto"
 
 import { sql } from "drizzle-orm"
 
@@ -50,6 +50,22 @@ function passwordHash() {
   const key = scryptSync(DEMO_PASSWORD.normalize("NFKC"), salt, 32, { N: 2 ** 15, r: 8, p: 1, maxmem: 128 * 2 ** 15 * 8 * 2 })
   hash = ["scrypt", 2 ** 15, 8, 1, salt.toString("base64url"), key.toString("base64url")].join("$")
   return hash
+}
+
+/**
+ * Sealed as apps/web/lib/sealed.ts seals (AES-256-GCM under a key derived from NEXTAUTH_SECRET
+ * for one purpose), so the app can open it: only with the site's own NEXTAUTH_SECRET. Without
+ * one, null, and what needs sealing (receipts as issued, transfer certificates) isn't made.
+ */
+export const SEALING = Boolean(process.env.NEXTAUTH_SECRET)
+export function seal(purpose: string, plain: string) {
+  const secret = process.env.NEXTAUTH_SECRET
+  if (!secret) return null
+  const key = Buffer.from(hkdfSync("sha256", secret, "gretlab", purpose, 32))
+  const iv = randomBytes(12)
+  const cipher = createCipheriv("aes-256-gcm", key, iv)
+  const body = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()])
+  return ["v1", iv.toString("base64"), cipher.getAuthTag().toString("base64"), body.toString("base64")].join(":")
 }
 
 /* ---------- randomness that's the same every run ---------- */

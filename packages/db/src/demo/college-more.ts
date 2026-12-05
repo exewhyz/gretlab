@@ -165,7 +165,7 @@ async function buildPayroll(c: College) {
   const [accountant] = await makeUsers([{ name: person().name, email: emailFor("accounts", SLUG) }])
   await join(org, [accountant!])
   await give(org, accountant!, "accountant")
-  remember(LABEL, "Accountant (prepares payroll)", accountant!)
+  remember(LABEL, "Accountant (payroll and fees)", accountant!)
   await db
     .update(organizations)
     .set({ moduleSettings: sql`coalesce(${organizations.moduleSettings}, '{}'::jsonb) || ${JSON.stringify({ payroll: { state: "Karnataka", pfBasis: "ceiling", payDay: 1, debitAccount: "" } })}::jsonb` })

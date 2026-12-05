@@ -89,7 +89,7 @@ export async function buildCollege() {
     name: "Northfield Institute of Technology",
     type: "college",
     description: "An engineering college with Computer Science and Electronics departments.",
-    modules: { records: true, exams: true, attendance: true, timetable: true, subjects: true, library: true, hostel: true, leave: true, events: true, alumni: true, research: true, payroll: true },
+    modules: { records: true, exams: true, attendance: true, timetable: true, subjects: true, library: true, hostel: true, leave: true, events: true, alumni: true, research: true, payroll: true, finance: true, placement: true, accreditation: true },
     owner: owner!,
   })
   await join(org, [dean!, examCell!, admissionsOffice!, librarian!, warden!])
@@ -235,7 +235,7 @@ export async function buildCollege() {
     { orgId: org.id, groupId: cse, title: "Placement preparation workshop", description: "Resume reviews and mock interviews.", startsAt: at(7, 8), endsAt: at(7, 11), location: "Seminar hall", capacity: 80, createdBy: hodCse!.id },
   ])
   console.log(`  college: ${students.length} students, ${faculty.length} faculty`)
-  return { org, ay, owner: owner!, dean: dean!, hodCse: hodCse!, hodEce: hodEce!, faculty, students, departments: { cse, ece } }
+  return { org, ay, yearId: year!.id, owner: owner!, dean: dean!, hodCse: hodCse!, hodEce: hodEce!, examCell: examCell!, admissionsOffice: admissionsOffice!, faculty, students, batches, subjects: subjectRows, departments: { cse, ece } }
 }
 
 export type College = Awaited<ReturnType<typeof buildCollege>>

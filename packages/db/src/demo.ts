@@ -54,7 +54,7 @@ const mode = arg("wipe") !== undefined ? "wipe" : arg("add") !== undefined ? "ad
 const typed = mode ? arg(mode) : undefined
 
 /** The demo's organizations, by address: --add and --remove touch these and nothing else. */
-const DEMO_SLUGS = ["greenwood", "northfield", "apex", "launchpad", "acme", "osclub"]
+const DEMO_SLUGS = ["greenwood", "northfield", "apex", "launchpad", "acme", "osclub", "deccan-university"]
 const rows = <T,>(r: unknown) => r as T[]
 const found = rows<{ id: string; slug: string }>(
   await db.execute(sql`select id, slug from organizations where slug = any(${sql.param(DEMO_SLUGS)}::text[])`)
@@ -115,6 +115,8 @@ async function removeDemo() {
     ).map((r) => r.id)
     await tx.execute(sql`delete from organizations where id = any(${sql.param(ids)}::uuid[])`)
     await tx.execute(sql`delete from problems where id = any(${sql.param(own)}::uuid[])`)
+    // Rows that outlive their account (the owner is set to null) go with it.
+    await tx.execute(sql`delete from referral_codes where owner_id in (select id from users where email like ${"%." + DOMAIN})`)
     await tx.execute(sql`delete from users where email like ${"%." + DOMAIN}`)
   })
   console.log(`  took out ${ids.length} demo organizations and the demo accounts`)
@@ -178,23 +180,34 @@ if (library.length < 20) {
 const { buildSchool } = await import("./demo/school.ts")
 const { buildCollege } = await import("./demo/college.ts")
 const { buildCollegeExtras } = await import("./demo/college-more.ts")
+const { buildCollegeErp } = await import("./demo/college-erp.ts")
+const { buildUniversity } = await import("./demo/university.ts")
 const { buildCoaching } = await import("./demo/coaching.ts")
 const { buildCohort } = await import("./demo/cohort.ts")
 const { buildCompany } = await import("./demo/company.ts")
 const { buildCommunity } = await import("./demo/community.ts")
 const { buildSchoolCoding } = await import("./demo/coding.ts")
 const { buildHolidays } = await import("./demo/holidays.ts")
+const { buildSchoolLab } = await import("./demo/school-lab.ts")
+const { buildCourseWork } = await import("./demo/course-work.ts")
+const { buildCommon } = await import("./demo/common.ts")
 
 console.log("Making the demo organizations…")
 try {
   const school = await buildSchool()
   await buildSchoolCoding(school, library)
-  await buildCollegeExtras(await buildCollege())
+  await buildSchoolLab(school, library)
+  const college = await buildCollege()
+  await buildCollegeExtras(college)
+  await buildCollegeErp(college)
+  await buildUniversity(college)
   await buildCoaching()
   await buildCohort(library.slice(0, 12))
   await buildCompany()
+  await buildCourseWork()
   await buildCommunity()
   await buildHolidays()
+  await buildCommon(DEMO_SLUGS)
 } catch (e) {
   // Never leave half a demo beside real data: take out what was made, then say why.
   if (mode === "add") {
