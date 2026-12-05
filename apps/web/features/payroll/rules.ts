@@ -1,5 +1,10 @@
 import type { User } from "@workspace/db"
-import { yearRulesSchema, type YearRules } from "@workspace/judge"
+import {
+  BONUS_DEFAULTS,
+  GRATUITY_DEFAULTS,
+  yearRulesSchema,
+  type YearRules,
+} from "@workspace/judge"
 import { z } from "zod"
 
 import { platformCan } from "@/features/platform/access"
@@ -50,7 +55,12 @@ export async function rulesForYear(fy: string): Promise<YearRules> {
       "rules_unchecked",
       `GretLab's payroll rules for ${fy} are waiting to be checked; payroll can't run on them yet.`
     )
-  return rules
+  // Years saved before gratuity and bonus existed read their defaults.
+  return {
+    ...rules,
+    gratuity: rules.gratuity ?? { ...GRATUITY_DEFAULTS },
+    bonus: rules.bonus ?? { ...BONUS_DEFAULTS },
+  }
 }
 
 /** Saves a year's rules (a protected action). Marking a year checked is logged by name. */

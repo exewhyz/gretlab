@@ -104,5 +104,26 @@ These files hold full account and PAN numbers, so only people who may see payrol
 each download is logged. Filing PF, ESI, professional tax and TDS returns stays your
 institution's job: check the figures before you file.
 
-Not included yet: gratuity and statutory bonus. GretLab files nothing: the ECR is uploaded on
+## Gratuity
+
+Under the Payment of Gratuity Act, which covers teachers too: 15/26 of the last month's basic and
+DA (the components that count for PF) for each year of service, a part over six months counting
+as a year, paid on leaving or retirement after five completed years, and on death or disablement
+whatever the service, up to ₹20 lakh. The figures are part of each year's rules.
+
+- **On leaving:** under Staff pay, **Gratuity** beside the person works it out from their joining
+  date (their staff details' start date, else when their pay here began) and their last day, then
+  adds it to a prepared month as a one-off, tax-free up to the limit.
+- **The liability:** Year end shows what everyone has earned so far, as if they left today, and
+  how much of it belongs to those past five years, for your accounts and audit.
+
+## Statutory bonus
+
+The Payment of Bonus Act leaves out not-for-profit educational institutions, so it's off unless
+you switch it on under Settings (coaching institutes and companies it covers). Choose the year's
+percent (8.33% to 20%); Year end works out each person's bonus from the year's approved months
+(basic and DA capped at ₹7,000 a month, only months within ₹21,000, at least 30 days worked, at
+least ₹100) and adds it to a prepared month as a taxable one-off.
+
+GretLab files nothing: the ECR is uploaded on
 EPFO's portal, and the 24Q return is made in NSDL's software from the data.

@@ -10,6 +10,9 @@ import { api } from "@/lib/api/client"
 import type { ApiResult } from "@/lib/api/types"
 import { useDebounced } from "@/lib/use-debounced"
 
+import { BonusCard } from "./bonus"
+import { GratuityLiability } from "./gratuity"
+
 type YearEnd = ApiResult<typeof yearEnd>
 
 const rs = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`
@@ -89,6 +92,8 @@ export function YearEndTab({ slug }: { slug: string }) {
           </div>
         </div>
       </Card>
+      <GratuityLiability slug={slug} />
+      <BonusCard slug={slug} fy={data.fy} />
       <TextInput
         className="w-full sm:w-72"
         aria-label="Search staff"

@@ -1,7 +1,12 @@
 "use client"
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { INDIAN_STATES, type YearRules } from "@workspace/judge"
+import {
+  BONUS_DEFAULTS,
+  GRATUITY_DEFAULTS,
+  INDIAN_STATES,
+  type YearRules,
+} from "@workspace/judge"
 import { useState } from "react"
 
 import { Badge } from "@workspace/ui/components/badge"
@@ -117,6 +122,19 @@ function YearEditor({ fy, rules }: { fy: string; rules: YearRules }) {
     esi: Object.fromEntries(
       Object.entries(rules.esi).map(([k, v]) => [k, String(v)])
     ) as Record<keyof YearRules["esi"], string>,
+    // Years saved before gratuity and bonus existed start from the defaults.
+    gratuity: Object.fromEntries(
+      Object.entries(rules.gratuity ?? GRATUITY_DEFAULTS).map(([k, v]) => [
+        k,
+        String(v),
+      ])
+    ) as Record<keyof YearRules["gratuity"], string>,
+    bonus: Object.fromEntries(
+      Object.entries(rules.bonus ?? BONUS_DEFAULTS).map(([k, v]) => [
+        k,
+        String(v),
+      ])
+    ) as Record<keyof YearRules["bonus"], string>,
     regimes: (["new", "old"] as const).map((r) => ({
       key: r,
       slabs: toSlabs(rules.tax[r].slabs),
@@ -155,6 +173,12 @@ function YearEditor({ fy, rules }: { fy: string; rules: YearRules }) {
           ),
           esi: Object.fromEntries(
             Object.entries(f.esi).map(([k, v]) => [k, num(v)])
+          ),
+          gratuity: Object.fromEntries(
+            Object.entries(f.gratuity).map(([k, v]) => [k, num(v)])
+          ),
+          bonus: Object.fromEntries(
+            Object.entries(f.bonus).map(([k, v]) => [k, num(v)])
           ),
           tax: {
             ...Object.fromEntries(
@@ -267,6 +291,60 @@ function YearEditor({ fy, rules }: { fy: string; rules: YearRules }) {
                 value={f.esi[k]}
                 onChange={(e) =>
                   setF({ ...f, esi: { ...f.esi, [k]: e.target.value } })
+                }
+              />
+            </Field>
+          ))}
+        </div>
+      </Card>
+      <Card>
+        <h2 className="mb-3 text-title-sm text-ink">Gratuity</h2>
+        <div className="grid gap-3 sm:grid-cols-3">
+          {(
+            [
+              ["daysPerYear", "Days' wages a year (15)"],
+              ["monthDays", "Days in a month (26)"],
+              ["minYears", "Years before it's paid (5)"],
+              ["cap", "Most paid (₹)"],
+              ["taxFree", "Tax-free up to (₹)"],
+            ] as const
+          ).map(([k, label]) => (
+            <Field key={k} label={label}>
+              <TextInput
+                type="number"
+                step="0.01"
+                value={f.gratuity[k]}
+                onChange={(e) =>
+                  setF({
+                    ...f,
+                    gratuity: { ...f.gratuity, [k]: e.target.value },
+                  })
+                }
+              />
+            </Field>
+          ))}
+        </div>
+      </Card>
+      <Card>
+        <h2 className="mb-3 text-title-sm text-ink">Statutory bonus</h2>
+        <div className="grid gap-3 sm:grid-cols-3">
+          {(
+            [
+              ["eligibleWage", "Covered up to (₹ a month)"],
+              ["wageCap", "Worked on at most (₹ a month)"],
+              ["minPercent", "Least (%)"],
+              ["maxPercent", "Most (%)"],
+              ["minDays", "Days worked to qualify"],
+              ["minAmount", "Least bonus (₹)"],
+            ] as const
+          ).map(([k, label]) => (
+            <Field key={k} label={label}>
+              <TextInput
+                type="number"
+                step="0.01"
+                value={f.bonus[k]}
+                onChange={(e) =>
+                  setF({ ...f, bonus: { ...f.bonus, [k]: e.target.value } })
                 }
               />
             </Field>

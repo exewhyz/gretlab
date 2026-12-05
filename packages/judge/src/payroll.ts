@@ -852,7 +852,10 @@ export function bonusFor(input: {
   if (input.percent < r.minPercent || input.percent > r.maxPercent)
     throw new Error(`Bonus is between ${r.minPercent}% and ${r.maxPercent}%`)
   const counted = input.months.filter((m) => m.wage <= r.eligibleWage)
-  const bonusWages = counted.reduce((s, m) => s + Math.min(m.wage, r.wageCap), 0)
+  const bonusWages = counted.reduce(
+    (s, m) => s + Math.min(m.wage, r.wageCap),
+    0
+  )
   const due = input.daysWorked >= r.minDays && counted.length > 0
   return {
     eligibleMonths: counted.length,

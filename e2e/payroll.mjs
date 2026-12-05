@@ -211,6 +211,35 @@ try {
   const q4 = await fetchAs("pay-acc@example.com", `${P}/tds-return?fy=2026-27&quarter=4&part=salary`)
   check("24Q Annexure II: each person's year, as Form 16 works it out", q4.text.includes('"ABCDE1234F","pay-t Name","01/04/2026","30/04/2026","New (115BAC)","69220"'), q4.text.slice(0, 500))
   check("…each download logged", Number(psql(`select count(*) from audit_log where org_id='${orgId}' and summary like 'Downloaded the 24Q%'`)) === 2)
+  // ---------- gratuity and statutory bonus
+  const G = `${P}/staff/${uid("pay-t")}/gratuity`
+  const short = (await acc(G, { body: { leftOn: "2026-11-30", reason: "leaving" } })).json
+  check("gratuity isn't due on leaving under five years", short?.eligible === false && short.amount === 0 && short.wage === 48000 && short.joinedFrom === "pay start", JSON.stringify(short))
+  check("…but is on death: seven months counts as a year", (await acc(G, { body: { leftOn: "2026-11-30", reason: "death" } })).json?.amount === 27692)
+  psql(`update org_members set profile = coalesce(profile, '{}'::jsonb) || '{"joinedOn":"2018-06-01"}' where org_id='${orgId}' and user_id='${uid("pay-t")}'`)
+  const long = (await acc(G, { body: { leftOn: "2026-11-30", reason: "leaving" } })).json
+  check("from the staff details' start date: 15/26 of basic and DA for each of 8 years", long?.joinedFrom === "staff details" && long.years === 8 && long.amount === 221538 && long.taxFree === 221538, JSON.stringify(long))
+  check("a teacher can't work it out", (await teacher(G, { body: { leftOn: "2026-11-30", reason: "leaving" } })).status === 403)
+  check("leaving before joining is refused", (await acc(G, { body: { leftOn: "2010-01-01", reason: "leaving" } })).json?.error?.code === "bad_date")
+  const addG = await acc(G, { body: { leftOn: "2026-11-30", reason: "leaving", runId: may.run.id } })
+  const mayG = (await acc(`${P}/runs/${may.run.id}?q=pay-t`)).json?.items?.[0]
+  const gAdj = mayG?.adjustments?.find((a) => a.name === "Gratuity")
+  check("gratuity is added to a prepared month, tax-free", addG.json?.added === true && gAdj?.amount === 221538 && gAdj.taxable === false && mayG.gross >= 221538 && mayG.detail.taxable < 221538, JSON.stringify(mayG?.adjustments))
+  check("…logged", psql(`select count(*) from audit_log where org_id='${orgId}' and action='payroll.gratuity'`) === "1")
+  await acc(`${P}/runs/${may.run.id}/lines/${uid("pay-t")}`, { method: "PUT", body: { adjustments: [] } })
+  check("an approved month can't take it", (await acc(G, { body: { leftOn: "2026-11-30", reason: "leaving", runId: april.run.id } })).json?.error?.code === "approved")
+  const liability = (await acc(`${P}/gratuity`)).json
+  const lt = liability?.people?.find((x) => x.name === "pay-t Name")
+  check("the gratuity liability: what each has earned so far", liability?.rules === true && lt?.vested === true && lt.years >= 9 && lt.amount === Math.round((48000 * 15 * lt.years) / 26) && liability.total >= lt.amount, JSON.stringify(lt))
+  const settingsBody = { state: "Karnataka", pfBasis: "ceiling", payDay: 1, tan: "BLRA12345B", employerPan: "AAATN1234F" }
+  check("statutory bonus is off until switched on", (await acc(`${P}/bonus`, { body: { fy: "2026-27" } })).json?.error?.code === "bonus_off")
+  await acc(`${P}/settings`, { method: "PUT", body: { ...settingsBody, bonusEnabled: true, bonusPercent: 25 } })
+  check("…a percent outside the Act's range is refused", (await acc(`${P}/bonus`, { body: { fy: "2026-27" } })).json?.error?.code === "bad_percent")
+  await acc(`${P}/settings`, { method: "PUT", body: { ...settingsBody, bonusEnabled: true, bonusPercent: 8.33 } })
+  const bonus = (await acc(`${P}/bonus`, { body: { fy: "2026-27" } })).json
+  const bt = bonus?.people?.find((x) => x.name === "pay-t Name")
+  check("…pay above the Act's limit earns no bonus", bonus?.percent === 8.33 && bt?.eligibleMonths === 0 && bt.amount === 0, JSON.stringify(bonus))
+  check("…so there's nothing to add", (await acc(`${P}/bonus`, { body: { fy: "2026-27", runId: may.run.id } })).json?.error?.code === "not_due")
   const pt = await fetchAs("pay-acc@example.com", `${P}/runs/${april.run.id}/files/pt`)
   check("the professional tax summary names the state", pt.text.includes("Karnataka") && pt.text.includes("200"), pt.text)
   check("the ESI summary has nobody above ESI's ceiling", (await fetchAs("pay-acc@example.com", `${P}/runs/${april.run.id}/files/esi`)).text.trim().split("\n").length === 1)
@@ -231,7 +260,8 @@ try {
     const p = await open("admin@example.com", 1440)
     await p.goto(`${BASE}/admin/payroll-rules`)
     await p.getByTestId("payroll-rules").waitFor({ timeout: 30000 })
-    check("Payroll rules is in the dashboard's sidebar", await p.getByRole("link", { name: "Payroll rules", exact: true }).first().isVisible())
+    // The sidebar loads beside the page: wait for it rather than reading it the moment the page shows.
+    check("Payroll rules is in the dashboard's sidebar", await p.getByRole("link", { name: "Payroll rules", exact: true }).first().waitFor({ timeout: 15000 }).then(() => true, () => false))
     await p.getByLabel("Financial year").selectOption("2027-28")
     await p.getByText("Not checked: nobody can run payroll on these").waitFor({ timeout: 15000 })
     await p.getByLabel("Cess (%)").fill("5")
@@ -286,6 +316,13 @@ try {
     await ap.getByRole("tab", { name: "Structures" }).click()
     await ap.getByTestId("salary-structure").first().waitFor({ timeout: 15000 })
     await ap.screenshot({ path: SHOTS + "payroll-structures.png", fullPage: true })
+    await ap.getByRole("tab", { name: "Staff pay" }).click()
+    await ap.getByRole("button", { name: "Gratuity for pay-t Name" }).click()
+    await ap.getByRole("dialog").getByRole("button", { name: "Work it out" }).click()
+    await ap.getByTestId("gratuity-quote").waitFor({ timeout: 15000 })
+    check("the office works out gratuity from the staff list", (await ap.getByTestId("gratuity-quote").innerText()).includes("Gratuity"))
+    await ap.screenshot({ path: SHOTS + "payroll-gratuity.png", fullPage: true })
+    await ap.keyboard.press("Escape")
     await ap.getByRole("tab", { name: "Year end" }).click()
     await ap.getByTestId("year-end-row").first().waitFor({ timeout: 30000 })
     check("the Year end tab lists the year's staff with their Form 16", await ap.getByRole("link", { name: "Form 16 Part B for pay-t Name" }).isVisible())

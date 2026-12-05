@@ -135,4 +135,7 @@ export const payrollSettingsSchema = z.object({
       "A PAN, like AAATN1234F"
     )
     .default(""),
+  /** Statutory bonus, for organizations the Payment of Bonus Act covers; the year's percent. */
+  bonusEnabled: z.boolean().default(false),
+  bonusPercent: z.number().min(0).max(100).default(8.33),
 })

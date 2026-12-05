@@ -48,6 +48,7 @@ import type { ApiResult } from "@/lib/api/types"
 import { useDebounced } from "@/lib/use-debounced"
 
 import { RunsTab } from "./runs"
+import { GratuityDialog } from "./gratuity"
 import { YearEndTab } from "./year-end"
 
 type Structures = ApiResult<typeof listStructures>
@@ -110,6 +111,7 @@ function StaffTab({ slug }: { slug: string }) {
     queryFn: () => api<Structures>(`/orgs/${slug}/payroll/structures`),
   })
   const [editing, setEditing] = useState<Person | null>(null)
+  const [gratuityFor, setGratuityFor] = useState<Person | null>(null)
   if (!data || !structures.data)
     return <Loading error={error ?? structures.error} />
   return (
@@ -178,6 +180,16 @@ function StaffTab({ slug }: { slug: string }) {
                     {p.pay ? "Edit" : "Set pay"}
                   </Button>
                 )}
+                {data.can.prepare && p.pay && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`Gratuity for ${p.name}`}
+                    onClick={() => setGratuityFor(p)}
+                  >
+                    Gratuity
+                  </Button>
+                )}
               </td>
             </tr>
           ))}
@@ -190,6 +202,14 @@ function StaffTab({ slug }: { slug: string }) {
         perPage={data.perPage}
         onPage={setPage}
       />
+      {gratuityFor && (
+        <GratuityDialog
+          slug={slug}
+          staffId={gratuityFor.id}
+          name={gratuityFor.name}
+          onDone={() => setGratuityFor(null)}
+        />
+      )}
       {editing && (
         <PaySheet
           slug={slug}
@@ -763,12 +783,18 @@ function SettingsForm({ slug, data }: { slug: string; data: Settings }) {
     debitAccount: "",
     tan: data.settings.tan,
     employerPan: data.settings.employerPan,
+    bonusEnabled: data.settings.bonusEnabled,
+    bonusPercent: String(data.settings.bonusPercent),
   })
   const save = useMutation({
     mutationFn: () =>
       api(`/orgs/${slug}/payroll/settings`, {
         method: "PUT",
-        body: { ...f, payDay: Number(f.payDay || 1) },
+        body: {
+          ...f,
+          payDay: Number(f.payDay || 1),
+          bonusPercent: Number(f.bonusPercent || 8.33),
+        },
       }),
     onSuccess: () => {
       void client.invalidateQueries({
@@ -861,6 +887,30 @@ function SettingsForm({ slug, data }: { slug: string; data: Settings }) {
             />
           </Field>
         </div>
+        <Check
+          label="Statutory bonus"
+          checked={f.bonusEnabled}
+          disabled={disabled}
+          onCheckedChange={(v) => setF({ ...f, bonusEnabled: v })}
+        />
+        <p className="text-caption">
+          For organizations the Payment of Bonus Act covers (coaching
+          institutes, companies). Not-for-profit educational institutions are
+          outside it.
+        </p>
+        {f.bonusEnabled && (
+          <Field label="This year's bonus (%)" help="Between 8.33% and 20%.">
+            <TextInput
+              type="number"
+              step="0.01"
+              min={8.33}
+              max={20}
+              value={f.bonusPercent}
+              disabled={disabled}
+              onChange={(e) => setF({ ...f, bonusPercent: e.target.value })}
+            />
+          </Field>
+        )}
         {save.error && (
           <FormMessage message={{ text: save.error.message, kind: "err" }} />
         )}

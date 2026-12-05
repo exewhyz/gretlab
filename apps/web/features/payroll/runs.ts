@@ -44,6 +44,8 @@ export const adjustmentSchema = z.object({
   type: z.enum(["earning", "deduction"]),
   amount: z.number().int().min(1).max(100_000_000),
   reason: z.string().trim().min(1, "Say why").max(200),
+  /** An earning that isn't taxable (gratuity within its tax-free limit). */
+  taxable: z.boolean().optional(),
 })
 
 async function runIn(ctx: OrgContext, id: string) {
@@ -455,6 +457,101 @@ export async function adjustLine(
     `Adjusted a line of payroll for ${run.month} (${adjustments.length} adjustments)`
   )
   return { ok: true }
+}
+
+/**
+ * Puts one one-off on many people's lines in a prepared month (a statutory bonus), replacing any
+ * earlier one of the same name, in batches; the totals once, one log entry.
+ */
+export async function addOneOffs(
+  slug: string,
+  user: User,
+  runId: string,
+  items: { staffId: string; adjustment: Adjustment }[],
+  summary: string
+) {
+  const { ctx } = await payrollDesk(slug, user, true)
+  const run = await runIn(ctx, runId)
+  if (run.status !== "prepared")
+    throw new ApiError(
+      409,
+      run.status === "approved" ? "approved" : "preparing",
+      "Only a prepared month that isn't approved can be adjusted."
+    )
+  const db = getDb()
+  let added = 0
+  for (let i = 0; i < items.length; i += PREPARE_STEP) {
+    const part = items.slice(i, i + PREPARE_STEP)
+    const ids = part.map((p) => p.staffId)
+    const [rows, existing] = await Promise.all([
+      db
+        .select({ pay: staffPay, components: salaryStructures.components })
+        .from(staffPay)
+        .innerJoin(
+          salaryStructures,
+          eq(salaryStructures.id, staffPay.structureId)
+        )
+        .where(
+          and(
+            eq(staffPay.orgId, ctx.org.id),
+            eq(staffPay.active, true),
+            sql.inArray(staffPay.userId, ids)
+          )
+        ),
+      db
+        .select({
+          userId: payrollLines.userId,
+          adjustments: payrollLines.adjustments,
+        })
+        .from(payrollLines)
+        .where(
+          and(
+            eq(payrollLines.runId, run.id),
+            sql.inArray(payrollLines.userId, ids)
+          )
+        ),
+    ])
+    const inRun = new Map(
+      existing.map((e) => [e.userId, e.adjustments as unknown as Adjustment[]])
+    )
+    const people = rows.filter((r) => inRun.has(r.pay.userId))
+    const adjustments = new Map(
+      people.map((r) => {
+        const item = part.find((p) => p.staffId === r.pay.userId)!
+        return [
+          r.pay.userId,
+          [
+            ...inRun
+              .get(r.pay.userId)!
+              .filter((a) => a.name !== item.adjustment.name),
+            item.adjustment,
+          ],
+        ]
+      })
+    )
+    await computeLines(
+      { orgId: ctx.org.id, moduleSettings: ctx.org.moduleSettings },
+      run,
+      people.map((r) => ({
+        userId: r.pay.userId,
+        pay: r.pay,
+        components: r.components as unknown as SalaryComponent[],
+      })),
+      adjustments
+    )
+    added += people.length
+  }
+  await setTotals(run.id)
+  await db
+    .update(payrollRuns)
+    .set({ preparedBy: user.id })
+    .where(eq(payrollRuns.id, run.id))
+  await writeAudit(
+    ctx,
+    "payroll.run",
+    `${summary} (${added} people, ${run.month})`
+  )
+  return { added }
 }
 
 /** Approves a prepared month (someone other than whoever prepared or last adjusted it); locks it. */

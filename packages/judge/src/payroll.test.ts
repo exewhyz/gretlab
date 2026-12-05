@@ -589,23 +589,55 @@ test("a financial year's quarters, and the day a month's salary is paid (as dd/m
 
 test("gratuity: 15/26 of the last basic and DA for each year, a part over six months counting whole", () => {
   // 7 years 8 months: counts as 8 years. 50,000 × 15/26 × 8 = 2,30,769.
-  const g = gratuityFor({ wage: 50000, joined: "2019-03-01", left: "2026-11-30", reason: "leaving", rules: GRATUITY_DEFAULTS })
+  const g = gratuityFor({
+    wage: 50000,
+    joined: "2019-03-01",
+    left: "2026-11-30",
+    reason: "leaving",
+    rules: GRATUITY_DEFAULTS,
+  })
   assert.equal(g.years, 8)
   assert.equal(g.eligible, true)
   assert.equal(g.amount, 230769)
   // 7 years 5 months: the part isn't over six months.
-  assert.equal(gratuityFor({ wage: 50000, joined: "2019-07-01", left: "2026-11-30", reason: "leaving", rules: GRATUITY_DEFAULTS }).years, 7)
+  assert.equal(
+    gratuityFor({
+      wage: 50000,
+      joined: "2019-07-01",
+      left: "2026-11-30",
+      reason: "leaving",
+      rules: GRATUITY_DEFAULTS,
+    }).years,
+    7
+  )
   // Under five years: nothing on leaving, but on death or disablement it's paid.
-  const short = { wage: 50000, joined: "2023-01-01", left: "2026-11-30", rules: GRATUITY_DEFAULTS }
+  const short = {
+    wage: 50000,
+    joined: "2023-01-01",
+    left: "2026-11-30",
+    rules: GRATUITY_DEFAULTS,
+  }
   assert.equal(gratuityFor({ ...short, reason: "leaving" }).eligible, false)
   assert.equal(gratuityFor({ ...short, reason: "leaving" }).amount, 0)
-  assert.equal(gratuityFor({ ...short, reason: "death" }).amount, Math.round((50000 * 15 * 4) / 26))
+  assert.equal(
+    gratuityFor({ ...short, reason: "death" }).amount,
+    Math.round((50000 * 15 * 4) / 26)
+  )
   // The cap, and what's tax-free.
-  const big = gratuityFor({ wage: 500000, joined: "1995-01-01", left: "2026-11-30", reason: "retirement", rules: GRATUITY_DEFAULTS })
+  const big = gratuityFor({
+    wage: 500000,
+    joined: "1995-01-01",
+    left: "2026-11-30",
+    reason: "retirement",
+    rules: GRATUITY_DEFAULTS,
+  })
   assert.equal(big.amount, 2000000)
   assert.equal(big.taxFree, 2000000)
   // The liability: earned so far, whether or not five years are up.
-  assert.equal(gratuityFor({ ...short, reason: "liability" }).amount, Math.round((50000 * 15 * 4) / 26))
+  assert.equal(
+    gratuityFor({ ...short, reason: "liability" }).amount,
+    Math.round((50000 * 15 * 4) / 26)
+  )
 })
 
 test("statutory bonus: on basic and DA capped, for months within the eligibility limit, at least ₹100", () => {
@@ -614,27 +646,71 @@ test("statutory bonus: on basic and DA capped, for months within the eligibility
     { wage: 6000 },
     { wage: 25000 }, // above 21,000: this month doesn't count
   ]
-  const b = bonusFor({ months, percent: 8.33, daysWorked: 90, rules: BONUS_DEFAULTS })
+  const b = bonusFor({
+    months,
+    percent: 8.33,
+    daysWorked: 90,
+    rules: BONUS_DEFAULTS,
+  })
   assert.equal(b.eligibleMonths, 2)
   assert.equal(b.bonusWages, 13000)
   assert.equal(b.amount, Math.round((13000 * 8.33) / 100))
   // Fewer than 30 days worked in the year: no bonus.
-  assert.equal(bonusFor({ months, percent: 20, daysWorked: 20, rules: BONUS_DEFAULTS }).amount, 0)
+  assert.equal(
+    bonusFor({ months, percent: 20, daysWorked: 20, rules: BONUS_DEFAULTS })
+      .amount,
+    0
+  )
   // At least ₹100 once eligible.
-  assert.equal(bonusFor({ months: [{ wage: 500 }], percent: 8.33, daysWorked: 40, rules: BONUS_DEFAULTS }).amount, 100)
+  assert.equal(
+    bonusFor({
+      months: [{ wage: 500 }],
+      percent: 8.33,
+      daysWorked: 40,
+      rules: BONUS_DEFAULTS,
+    }).amount,
+    100
+  )
   // The percent stays within the Act's range.
-  assert.throws(() => bonusFor({ months, percent: 25, daysWorked: 90, rules: BONUS_DEFAULTS }))
+  assert.throws(() =>
+    bonusFor({ months, percent: 25, daysWorked: 90, rules: BONUS_DEFAULTS })
+  )
 })
 
 test("a one-off that isn't taxable is paid but left out of the tax projection", () => {
   const structure: SalaryComponent[] = [
-    { key: "basic", name: "Basic", type: "earning", calc: "fixed", pf: true, esi: false, taxable: true, prorated: true },
+    {
+      key: "basic",
+      name: "Basic",
+      type: "earning",
+      calc: "fixed",
+      pf: true,
+      esi: false,
+      taxable: true,
+      prorated: true,
+    },
   ]
   const line = (taxable?: boolean) =>
     payrollLine({
-      rules, structure, amounts: { basic: 50000 }, month: "2026-11", unpaidDays: 0, state: "",
-      pfBasis: "ceiling", gender: "male", regime: "new", declared: 0,
-      adjustments: [{ name: "Gratuity", type: "earning", amount: 200000, reason: "Leaving", ...(taxable === undefined ? {} : { taxable }) }],
+      rules,
+      structure,
+      amounts: { basic: 50000 },
+      month: "2026-11",
+      unpaidDays: 0,
+      state: "",
+      pfBasis: "ceiling",
+      gender: "male",
+      regime: "new",
+      declared: 0,
+      adjustments: [
+        {
+          name: "Gratuity",
+          type: "earning",
+          amount: 200000,
+          reason: "Leaving",
+          ...(taxable === undefined ? {} : { taxable }),
+        },
+      ],
       sofar: { taxable: 0, tds: 0 },
     })
   assert.equal(line(false).gross, 250000)

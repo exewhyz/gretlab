@@ -47,6 +47,9 @@ export interface PayrollSettings {
   /** The employer's TAN and PAN, for Form 16 and the 24Q data. */
   tan: string
   employerPan: string
+  /** Statutory bonus: off unless the Payment of Bonus Act covers the organization. */
+  bonusEnabled: boolean
+  bonusPercent: number
 }
 
 export function readPayrollSettings(moduleSettings: unknown): PayrollSettings {
@@ -59,6 +62,8 @@ export function readPayrollSettings(moduleSettings: unknown): PayrollSettings {
     debitAccount: typeof p?.debitAccount === "string" ? p.debitAccount : "",
     tan: typeof p?.tan === "string" ? p.tan : "",
     employerPan: typeof p?.employerPan === "string" ? p.employerPan : "",
+    bonusEnabled: p?.bonusEnabled === true,
+    bonusPercent: typeof p?.bonusPercent === "number" ? p.bonusPercent : 8.33,
   }
 }
 
@@ -126,6 +131,8 @@ export async function savePayrollSettings(
       : before.debitAccount,
     tan: input.tan,
     employerPan: input.employerPan,
+    bonusEnabled: input.bonusEnabled,
+    bonusPercent: input.bonusPercent,
   }
   await getDb()
     .update(organizations)
@@ -155,6 +162,16 @@ export async function savePayrollSettings(
         : []),
       ...(before.tan !== next.tan
         ? [{ field: "TAN", from: before.tan || "—", to: next.tan || "—" }]
+        : []),
+      ...(before.bonusEnabled !== next.bonusEnabled ||
+      before.bonusPercent !== next.bonusPercent
+        ? [
+            {
+              field: "Statutory bonus",
+              from: before.bonusEnabled ? `${before.bonusPercent}%` : "off",
+              to: next.bonusEnabled ? `${next.bonusPercent}%` : "off",
+            },
+          ]
         : []),
       ...(before.employerPan !== next.employerPan
         ? [

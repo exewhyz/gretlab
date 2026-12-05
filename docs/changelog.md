@@ -8,6 +8,14 @@ aren't listed.
 
 ## 5 December 2026
 
+### Payroll: gratuity and statutory bonus
+
+- **Gratuity:** worked out when someone leaves, retires or dies, from their joining date and basic
+  and DA, and added to their last month, tax-free up to the limit. Year end shows the gratuity
+  everyone has earned so far, for the accounts.
+- **Statutory bonus**, for organizations the Payment of Bonus Act covers (switch it on in the
+  payroll settings): each person's bonus for a year at your percent, added to a month.
+
 ### Payroll: year end
 
 - Each approved month gives the **PF ECR file** for EPFO's upload.
