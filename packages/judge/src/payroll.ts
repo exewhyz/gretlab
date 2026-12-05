@@ -230,6 +230,50 @@ export interface YearRules extends PayrollRules {
   checked: boolean
   /** Where they came from, or what changed. */
   note: string
+  gratuity: GratuityRules
+  bonus: BonusRules
+}
+
+/** The Payment of Gratuity Act's figures (settings, like every rate). */
+export interface GratuityRules {
+  /** Days' wages per year of service (15), over a month of `monthDays` (26). */
+  daysPerYear: number
+  monthDays: number
+  /** Years of continuous service before it's paid on leaving (5; not on death or disablement). */
+  minYears: number
+  /** The most paid (₹20 lakh), and how much of it is tax-free (section 10(10)). */
+  cap: number
+  taxFree: number
+}
+
+/** The Payment of Bonus Act's figures. */
+export interface BonusRules {
+  /** Basic and DA a month up to which someone is covered (₹21,000). */
+  eligibleWage: number
+  /** Basic and DA a month the bonus is worked on, at most (₹7,000, or the minimum wage if higher). */
+  wageCap: number
+  minPercent: number
+  maxPercent: number
+  /** Days worked in the year to qualify (30), and the least bonus (₹100). */
+  minDays: number
+  minAmount: number
+}
+
+export const GRATUITY_DEFAULTS: GratuityRules = {
+  daysPerYear: 15,
+  monthDays: 26,
+  minYears: 5,
+  cap: 2000000,
+  taxFree: 2000000,
+}
+
+export const BONUS_DEFAULTS: BonusRules = {
+  eligibleWage: 21000,
+  wageCap: 7000,
+  minPercent: 8.33,
+  maxPercent: 20,
+  minDays: 30,
+  minAmount: 100,
 }
 
 const slabsNew: Regime["slabs"] = [
@@ -288,6 +332,8 @@ export function startingRules(): YearRules {
         { above: 20000000, rate: 25 },
       ],
     },
+    gratuity: { ...GRATUITY_DEFAULTS },
+    bonus: { ...BONUS_DEFAULTS },
     pt: {
       Karnataka: {
         basis: "monthly",
@@ -418,6 +464,26 @@ export const yearRulesSchema = z.object({
     surcharge: z.array(z.object({ above: money, rate: pct })).max(10),
   }),
   pt: z.record(z.string().trim().min(1).max(60), ptSchema),
+  // Years saved before these existed read the defaults.
+  gratuity: z
+    .object({
+      daysPerYear: z.number().min(1).max(60),
+      monthDays: z.number().min(20).max(31),
+      minYears: z.number().min(0).max(10),
+      cap: money,
+      taxFree: money,
+    })
+    .default({ ...GRATUITY_DEFAULTS }),
+  bonus: z
+    .object({
+      eligibleWage: money,
+      wageCap: money,
+      minPercent: pct,
+      maxPercent: pct,
+      minDays: z.number().int().min(0).max(366),
+      minAmount: money,
+    })
+    .default({ ...BONUS_DEFAULTS }),
 })
 
 /** Every financial year's rules: { "2026-27": … }. */
@@ -438,6 +504,8 @@ export interface Adjustment {
   type: "earning" | "deduction"
   amount: number
   reason: string
+  /** An earning that isn't taxable (gratuity within its limit); taxable unless false. */
+  taxable?: boolean
 }
 
 /** Days in a month ("2026-04"). */
@@ -488,8 +556,12 @@ export function payrollLine(input: {
   const extraDeductions = input.adjustments.filter(
     (a) => a.type === "deduction"
   )
-  const oneOff = extraEarnings.reduce((s, a) => s + a.amount, 0)
-  const gross = earnings.reduce((s, e) => s + e.amount, 0) + oneOff
+  const paidOnce = extraEarnings.reduce((s, a) => s + a.amount, 0)
+  // One-offs are taxed once, in this month, unless they aren't taxable at all.
+  const oneOff = extraEarnings
+    .filter((a) => a.taxable !== false)
+    .reduce((s, a) => s + a.amount, 0)
+  const gross = earnings.reduce((s, e) => s + e.amount, 0) + paidOnce
   const pf = pfFor(pfWage, input.rules.pf, input.pfBasis)
   const esi = esiFor(gross, esiWage + oneOff, input.rules.esi)
   const monthNumber = Number(input.month.slice(5, 7))
@@ -713,4 +785,80 @@ export function paymentDate(month: string, payDay: number) {
   ).getUTCDate()
   const day = Math.min(Math.max(1, payDay), last)
   return `${String(day).padStart(2, "0")}/${String(at.getUTCMonth() + 1).padStart(2, "0")}/${at.getUTCFullYear()}`
+}
+
+const addMonths = (day: string, months: number) => {
+  const [y, m, d] = day.split("-").map(Number) as [number, number, number]
+  return new Date(Date.UTC(y, m - 1 + months, d)).toISOString().slice(0, 10)
+}
+
+/**
+ * Gratuity (Payment of Gratuity Act): `daysPerYear`/`monthDays` of the last month's basic and DA
+ * for each completed year of service, a part over six months counting as a year; paid on leaving
+ * or retirement after `minYears` completed years, and on death or disablement whatever the
+ * service; at most `cap`. "liability" is what's earned so far, for the accounts, whether or not
+ * the years are up.
+ */
+export function gratuityFor(input: {
+  wage: number
+  joined: string
+  left: string
+  reason: "leaving" | "retirement" | "death" | "disablement" | "liability"
+  rules: GratuityRules
+}) {
+  // Service runs through the last day: count from the day after it.
+  const end = addMonths(input.left, 0)
+  const after = new Date(new Date(`${end}T00:00:00Z`).getTime() + 86_400_000)
+    .toISOString()
+    .slice(0, 10)
+  let completed = 0
+  while (addMonths(input.joined, (completed + 1) * 12) <= after) completed++
+  const years =
+    completed + (after > addMonths(input.joined, completed * 12 + 6) ? 1 : 0)
+  const eligible =
+    input.reason === "death" ||
+    input.reason === "disablement" ||
+    input.reason === "liability" ||
+    completed >= input.rules.minYears
+  const amount = eligible
+    ? Math.min(
+        input.rules.cap,
+        Math.round(
+          (input.wage * input.rules.daysPerYear * years) / input.rules.monthDays
+        )
+      )
+    : 0
+  return {
+    completed,
+    years,
+    eligible,
+    amount,
+    taxFree: Math.min(amount, input.rules.taxFree),
+  }
+}
+
+/**
+ * Statutory bonus (Payment of Bonus Act) for a year: on each month's basic and DA up to
+ * `wageCap`, counting only months within `eligibleWage`, at a percent between the Act's least and
+ * most; nothing under `minDays` worked; at least `minAmount` once due.
+ */
+export function bonusFor(input: {
+  months: { wage: number }[]
+  percent: number
+  daysWorked: number
+  rules: BonusRules
+}) {
+  const r = input.rules
+  if (input.percent < r.minPercent || input.percent > r.maxPercent)
+    throw new Error(`Bonus is between ${r.minPercent}% and ${r.maxPercent}%`)
+  const counted = input.months.filter((m) => m.wage <= r.eligibleWage)
+  const bonusWages = counted.reduce((s, m) => s + Math.min(m.wage, r.wageCap), 0)
+  const due = input.daysWorked >= r.minDays && counted.length > 0
+  return {
+    eligibleMonths: counted.length,
+    bonusWages,
+    amount: due
+      ? Math.max(r.minAmount, Math.round((bonusWages * input.percent) / 100))
+      : 0,
+  }
 }
